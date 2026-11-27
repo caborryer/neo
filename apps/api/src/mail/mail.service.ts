@@ -12,12 +12,14 @@ export class MailService {
   private readonly transporter: Transporter;
   private readonly from: string;
   private readonly webOrigin: string;
-  private readonly provider: 'smtp' | 'resend';
+  private readonly provider: 'smtp' | 'resend' | 'brevo';
   private readonly resendKey?: string;
+  private readonly brevoKey?: string;
 
   constructor(config: ConfigService) {
-    this.provider = config.get<'smtp' | 'resend'>('MAIL_PROVIDER') ?? 'smtp';
+    this.provider = config.get<'smtp' | 'resend' | 'brevo'>('MAIL_PROVIDER') ?? 'smtp';
     this.resendKey = config.get<string>('RESEND_API_KEY');
+    this.brevoKey = config.get<string>('BREVO_API_KEY');
     this.transporter = createTransport({
       host: config.get<string>('SMTP_HOST') ?? 'localhost',
       port: config.get<number>('SMTP_PORT') ?? 1025,
@@ -42,6 +44,7 @@ export class MailService {
   private async send(to: string, content: { subject: string; html: string; text: string }): Promise<boolean> {
     try {
       if (this.provider === 'resend') return await this.sendWithResend(to, content);
+      if (this.provider === 'brevo') return await this.sendWithBrevo(to, content);
       await this.transporter.sendMail({ from: this.from, to, ...content });
       return true;
     } catch (err) {
@@ -65,4 +68,29 @@ export class MailService {
     if (!res.ok) throw new Error(`Resend respondió ${res.status}`);
     return true;
   }
+
+  /**
+   * Envío por API HTTPS (Brevo): no exige dominio propio, solo un remitente verificado en Brevo.
+   * Nunca se registra la clave ni el cuerpo de la respuesta de error.
+   */
+  private async sendWithBrevo(to: string, content: { subject: string; html: string; text: string }): Promise<boolean> {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': this.brevoKey ?? '', 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender: parseSender(this.from), to: [{ email: to }], subject: content.subject, htmlContent: content.html, textContent: content.text }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`Brevo respondió ${res.status}`);
+    return true;
+  }
+}
+
+/** Separa MAIL_FROM en nombre y correo: admite `Nombre <correo>`, comillas alrededor y un correo suelto (sin nombre). */
+export function parseSender(from: string): { name?: string; email: string } {
+  const value = from.trim().replace(/^"(.*)"$/s, '$1').trim();
+  const match = /^(.*)<([^<>]+)>\s*$/.exec(value);
+  if (!match) return { email: value };
+  const name = match[1]!.trim().replace(/^"(.*)"$/s, '$1').trim();
+  const email = match[2]!.trim();
+  return name ? { name, email } : { email };
 }

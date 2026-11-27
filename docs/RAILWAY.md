@@ -23,6 +23,7 @@ Internet ──HTTPS──▶ [ web ]  Caddy: sirve la web y reenvía /api/*
 2. Dominio propio (recomendado, para el correo) y una cuenta en **Resend** (resend.com).
 3. **Correo:** Railway bloquea el SMTP (puertos 25/465/587/2525) en los planes Free, Trial y Hobby; solo el plan Pro lo permite. Por eso Neo envía con la API HTTPS de Resend (`MAIL_PROVIDER=resend`). Con Gmail/SMTP solo funcionaría en plan Pro (`MAIL_PROVIDER=smtp` + `SMTP_*`).
 4. En Resend: *Domains → Add Domain*, agrega en tu DNS los registros que te indique (SPF/DKIM) y espera a que figure como verificado. Crea una *API Key*. `MAIL_FROM` debe usar ese dominio.
+   **Sin dominio propio:** usa **Brevo** (brevo.com), que también envía por API HTTPS. Crea la cuenta, verifica un remitente en *Senders, Domains & Dedicated IPs → Senders* (sirve un correo de Gmail, aunque puede caer en spam) y crea una clave en *SMTP & API → API Keys*. En `api` define `MAIL_PROVIDER=brevo`, `BREVO_API_KEY=<tu clave>` y `MAIL_FROM` con ese remitente verificado (por ejemplo `neoTRAINING <tucorreo@gmail.com>`).
 
 ## 3. Crear el proyecto
 1. Railway → *New Project* → **Deploy PostgreSQL**. Deja el nombre `Postgres`.

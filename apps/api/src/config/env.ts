@@ -20,9 +20,11 @@ const schema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === 'true')),
-  // Correo: "smtp" (por defecto) o "resend" (API HTTPS; necesario en Railway sin plan Pro, que bloquea SMTP).
-  MAIL_PROVIDER: z.enum(['smtp', 'resend']).default('smtp'),
+  // Correo: "smtp" (por defecto), "resend" o "brevo" (APIs HTTPS; necesarias en Railway sin plan Pro, que bloquea SMTP).
+  // Brevo no exige dominio propio, solo un remitente verificado.
+  MAIL_PROVIDER: z.enum(['smtp', 'resend', 'brevo']).default('smtp'),
   RESEND_API_KEY: z.string().optional(),
+  BREVO_API_KEY: z.string().optional(),
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
   // Almacenamiento de imágenes: disco local en desarrollo; en producción se reemplaza por S3 (§9.2).
@@ -62,7 +64,8 @@ function productionProblems(env: z.infer<typeof schema>): string[] {
   if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) problems.push('JWT_ACCESS_SECRET y JWT_REFRESH_SECRET deben ser distintos');
   if (!env.WEB_ORIGIN.startsWith('https://')) problems.push('WEB_ORIGIN debe usar https:// (RNF-03)');
   if (env.MAIL_PROVIDER === 'resend' && !env.RESEND_API_KEY) problems.push('RESEND_API_KEY es obligatoria con MAIL_PROVIDER=resend');
-  if (env.MAIL_PROVIDER === 'smtp' && env.SMTP_HOST === 'localhost') problems.push('SMTP_HOST sigue en localhost: configura tu proveedor de correo (SMTP_* o MAIL_PROVIDER=resend)');
+  if (env.MAIL_PROVIDER === 'brevo' && !env.BREVO_API_KEY) problems.push('BREVO_API_KEY es obligatoria con MAIL_PROVIDER=brevo');
+  if (env.MAIL_PROVIDER === 'smtp' && env.SMTP_HOST === 'localhost') problems.push('SMTP_HOST sigue en localhost: configura tu proveedor de correo (SMTP_* o MAIL_PROVIDER=resend|brevo)');
   if (env.COOKIE_SECURE === false) problems.push('COOKIE_SECURE no puede ser false en producción');
   return problems;
 }

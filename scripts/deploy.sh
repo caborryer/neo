@@ -21,7 +21,7 @@ git pull --ff-only origin "$BRANCH"
 echo "==> Reconstruyendo y levantando"
 "${COMPOSE[@]}" up -d --build
 
-DOMAIN="$(grep -E '^(DOMAIN|WEB_ORIGIN)=' .env.production | head -1 | cut -d= -f2- | sed 's|^https\?://||')"
+DOMAIN="$(grep -E '^SITE_ADDRESS=' .env.production | cut -d= -f2- | tr -d '"')"
 echo "==> Verificando salud en https://$DOMAIN/api/v1/health"
 for i in $(seq 1 30); do
   if curl -fsS "https://$DOMAIN/api/v1/health" | grep -q '"database":"up"'; then

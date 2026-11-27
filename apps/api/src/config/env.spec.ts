@@ -43,6 +43,11 @@ describe('validateEnv · producción', () => {
     expect(() => validateEnv({ ...prod, SMTP_HOST: 'localhost', MAIL_PROVIDER: 'resend' })).toThrow(/RESEND_API_KEY/);
     expect(validateEnv({ ...prod, SMTP_HOST: 'localhost', MAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_123' }).MAIL_PROVIDER).toBe('resend');
   });
+  it('con Brevo exige BREVO_API_KEY en producción', () => {
+    expect(() => validateEnv({ ...prod, SMTP_HOST: 'localhost', MAIL_PROVIDER: 'brevo' })).toThrow(/BREVO_API_KEY es obligatoria con MAIL_PROVIDER=brevo/);
+    expect(validateEnv({ ...prod, SMTP_HOST: 'localhost', MAIL_PROVIDER: 'brevo', BREVO_API_KEY: 'xkeysib-123' }).MAIL_PROVIDER).toBe('brevo');
+    expect(() => validateEnv({ ...base, MAIL_PROVIDER: 'otro' })).toThrow(/MAIL_PROVIDER/);
+  });
   it('lee PORT, API_HOST y CLIENT_IP_HEADER para Railway', () => {
     const env = validateEnv({ ...prod, PORT: '8080', API_HOST: '::', CLIENT_IP_HEADER: 'x-real-ip' });
     expect([env.PORT, env.API_HOST, env.CLIENT_IP_HEADER]).toEqual([8080, '::', 'x-real-ip']);
