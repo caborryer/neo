@@ -33,7 +33,7 @@ export function WeeklyTrendChart({ points }: { points: WeeklyStatsPointDto[] }) 
         <text x={W - PAD.right + 6} y={yMeal(maxMeals) + 4} className="fill-neo-muted text-[10px]">{maxMeals}</text>
         {points.map((p, i) => (
           <g key={p.weekStart}>
-            <rect x={cx(i) - bar / 2} y={yMeal(p.mealLogs)} width={bar} height={yMeal(0) - yMeal(p.mealLogs)} rx={3} className="fill-neo-pink-light" />
+            <rect x={cx(i) - bar / 2} y={yMeal(p.mealLogs)} width={bar} height={yMeal(0) - yMeal(p.mealLogs)} rx={3} className="fill-neo-coral" />
             {i % labelEvery === 0 && <text x={cx(i)} y={H - 8} textAnchor="middle" className="fill-neo-muted text-[10px]">{fmtWeek(p.weekStart)}</text>}
           </g>
         ))}
@@ -44,7 +44,7 @@ export function WeeklyTrendChart({ points }: { points: WeeklyStatsPointDto[] }) 
       </svg>
       <figcaption className="mt-1 flex flex-wrap items-center gap-4 text-xs text-neo-muted">
         <span className="inline-flex items-center gap-1"><span className="h-0.5 w-4 bg-neo-primary" aria-hidden="true" /> Adherencia (%)</span>
-        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-neo-pink-light" aria-hidden="true" /> Registros de comida</span>
+        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-neo-coral" aria-hidden="true" /> Registros de comida</span>
         <span>Semanas desde el lunes indicado</span>
       </figcaption>
       <table className="sr-only">

@@ -27,7 +27,7 @@ export function AdherenceChart({ points }: { points: ChartPointDto[] }) {
           const x = PAD.left + slot * i + (slot - bar) / 2;
           return (
             <g key={p.date}>
-              <rect x={x} y={y(p.scheduled)} width={bar} height={y(0) - y(p.scheduled)} rx={3} className="fill-neo-pink-light" />
+              <rect x={x} y={y(p.scheduled)} width={bar} height={y(0) - y(p.scheduled)} rx={3} className="fill-neo-coral" />
               <rect x={x} y={y(p.completed)} width={bar} height={y(0) - y(p.completed)} rx={3} className="fill-neo-primary" />
               <text x={x + bar / 2} y={H - 8} textAnchor="middle" className="fill-neo-muted text-[10px]">{p.label}</text>
             </g>
@@ -36,7 +36,7 @@ export function AdherenceChart({ points }: { points: ChartPointDto[] }) {
       </svg>
       <figcaption className="mt-1 flex items-center gap-4 text-xs text-neo-muted">
         <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-neo-primary" aria-hidden="true" /> Completados</span>
-        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-neo-pink-light" aria-hidden="true" /> Programados</span>
+        <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-neo-coral" aria-hidden="true" /> Programados</span>
       </figcaption>
       <table className="sr-only">
         <caption>Adherencia por período</caption>
