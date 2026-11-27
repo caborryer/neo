@@ -12,12 +12,12 @@ Fuente: *Manual de imagen neoTRAINING* (por Masif). La app lo aplica así:
 | Borde | #DCDCE0 | `--color-neo-border` |
 | Texto atenuado | #5F5F66 | `--color-neo-muted` (contraste ≥ 4,5:1 sobre blanco, AA) |
 | Logotipo | neo TRAINING apilado | `apps/web/public/logo-negro.png` sobre fondos claros (`<BrandLogo />`) y `logo-apilado-blanco.png` sobre fondos oscuros |
-| Tipografía | Geogrotesque Medium/Bold, titulares en caja alta | `--font-sans` usa Geogrotesque si está disponible y cae a Figtree; `h1` en mayúsculas |
+| Tipografía | Geogrotesque Medium/Bold, titulares en caja alta | `--font-sans` usa Geogrotesque si está disponible y cae a Inter; `h1` en mayúsculas |
 
 Se mantuvieron fuera de la paleta de marca los colores **funcionales**: verde (éxito), amarillo (advertencia) y rojo (error), porque comunican estado.
 
 ## Pendientes
-- **Geogrotesque** es de pago: con la licencia, agregar los `.woff2` a `apps/web/public/fonts/` y un `@font-face` en `styles/index.css`. Mientras tanto se usa Figtree (OFL, paquete `@fontsource-variable/figtree`).
+- **Geogrotesque** es de pago: con la licencia, agregar los `.woff2` a `apps/web/public/fonts/` y un `@font-face` en `styles/index.css`. Mientras tanto se usa Inter.
 - Favicon e íconos: generados a partir del logo apilado (blanco sobre #0A0A0A) en `public/` (favicon, apple-touch-icon, icon-192/512).
 
 ## Reglas del manual a respetar

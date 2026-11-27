@@ -1,10 +1,10 @@
 @import "tailwindcss";
-@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/inter";
 
 /* Sistema de diseño de Neo. Identidad: Manual de imagen neoTRAINING (docs/MARCA.md). Estructura: docs/ESPECIFICACION.md §3.2–§3.5 */
 @theme {
-  /* Geogrotesque es la tipografía de marca (licencia comercial): si se agrega su @font-face se usa; mientras tanto, Figtree (OFL, similar). */
-  --font-sans: "Geogrotesque", "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Geogrotesque es la tipografía de marca (licencia comercial): si está instalada o se agrega @font-face se usa; si no, Inter. */
+  --font-sans: "Geogrotesque", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
   /* Paleta monocromática blanco / negro / plata (docs/MARCA.md) */
   --color-neo-primary: #0A0A0A; /* negro · botones, enlaces, foco; texto encima en blanco */
