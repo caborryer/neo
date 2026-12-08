@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Clock, Dumbbell, Plus, Search } from 'lucide-react';
+import type { WorkoutDto, WorkoutPublicationStatus } from '@neo/shared-types';
 import { AppBadge } from '@/components/ui/AppBadge';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
@@ -9,6 +10,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useSession } from '@/features/auth/SessionProvider';
 import { coachRoutes } from '@/app/routes';
 import { CATEGORY_LABEL, DIFFICULTY_LABEL } from './labels';
 import { workoutsApi } from './workoutsApi';
@@ -16,13 +18,44 @@ import { youtubeThumbnail } from './YouTubePlayer';
 
 const LIMIT = 12;
 
+const scheduledFormatter = new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+/** HU-35: insignia por estado de publicación; la fecha de la programada se muestra en la zona de la Coach. */
+function statusBadge(w: WorkoutDto, timeZone: string) {
+  if (w.publicationStatus === 'PUBLISHED') return <AppBadge tone="success">Publicada</AppBadge>;
+  if (w.publicationStatus === 'SCHEDULED' && w.publishAt) {
+    let label: string;
+    try {
+      label = new Intl.DateTimeFormat('es-CO', { timeZone, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(w.publishAt));
+    } catch {
+      label = scheduledFormatter.format(new Date(w.publishAt));
+    }
+    // "12 de dic, 6:00 a. m." → "12 dic, 6:00 a. m."
+    return <AppBadge tone="info">Programada · {label.replace(' de ', ' ')}</AppBadge>;
+  }
+  return <AppBadge tone="neutral">Borrador</AppBadge>;
+}
+
+type Action = { label: string; body: { isPublished?: boolean; publishOn?: null; publishTime?: null } };
+const actionsFor = (status: WorkoutPublicationStatus): Action[] =>
+  status === 'PUBLISHED'
+    ? [{ label: 'Despublicar', body: { isPublished: false } }]
+    : status === 'SCHEDULED'
+      ? [
+          { label: 'Publicar ahora', body: { isPublished: true } },
+          { label: 'Cancelar programación', body: { publishOn: null, publishTime: null } },
+        ]
+      : [{ label: 'Publicar', body: { isPublished: true } }];
+
 export function WorkoutsListPage() {
   const queryClient = useQueryClient();
+  const { user } = useSession();
+  const timeZone = user?.timezone ?? 'UTC';
   const [search, setSearch] = useState('');
-  const [published, setPublished] = useState<'' | 'true' | 'false'>('');
+  const [published, setPublished] = useState<'' | WorkoutPublicationStatus>('');
   const [page, setPage] = useState(1);
   const debounced = useDebouncedValue(search.trim());
-  const params = { page, limit: LIMIT, search: debounced || undefined, published: published || undefined };
+  const params = { page, limit: LIMIT, search: debounced || undefined, status: published || undefined };
 
   const { data, isPending, isError, refetch, isFetching } = useQuery({
     queryKey: ['workouts', params],
@@ -31,7 +64,7 @@ export function WorkoutsListPage() {
   });
 
   const toggle = useMutation({
-    mutationFn: ({ id, isPublished }: { id: string; isPublished: boolean }) => workoutsApi.update(id, { isPublished }),
+    mutationFn: ({ id, body }: { id: string; body: Action['body']; label: string }) => workoutsApi.update(id, body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['workouts'] }),
   });
 
@@ -68,14 +101,15 @@ export function WorkoutsListPage() {
             aria-label="Filtrar por publicación"
             value={published}
             onChange={(e) => {
-              setPublished(e.target.value as '' | 'true' | 'false');
+              setPublished(e.target.value as '' | WorkoutPublicationStatus);
               setPage(1);
             }}
             className="min-h-11 rounded-neo-input border border-neo-border bg-neo-surface px-3 text-sm"
           >
             <option value="">Todas</option>
-            <option value="true">Publicadas</option>
-            <option value="false">Borradores</option>
+            <option value="PUBLISHED">Publicadas</option>
+            <option value="SCHEDULED">Programadas</option>
+            <option value="DRAFT">Borradores</option>
           </select>
         </div>
       </AppCard>
@@ -110,7 +144,7 @@ export function WorkoutsListPage() {
                 <div className="flex flex-col gap-2 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="text-base">{w.title}</h3>
-                    <AppBadge tone={w.isPublished ? 'success' : 'neutral'}>{w.isPublished ? 'Publicada' : 'Borrador'}</AppBadge>
+                    {statusBadge(w, timeZone)}
                   </div>
                   <p className="flex items-center gap-3 text-xs text-neo-muted">
                     <span className="inline-flex items-center gap-1">
@@ -119,20 +153,23 @@ export function WorkoutsListPage() {
                     <span>{DIFFICULTY_LABEL[w.difficulty]}</span>
                     <span>{CATEGORY_LABEL[w.category]}</span>
                   </p>
-                  <div className="mt-1 flex gap-2">
+                  <div className="mt-1 flex flex-wrap gap-2">
                     <Link to={coachRoutes.workoutEdit(w.id)} className="flex-1">
                       <AppButton variant="secondary" fullWidth aria-label={`Editar ${w.title}`}>
                         Editar
                       </AppButton>
                     </Link>
-                    <AppButton
-                      variant="ghost"
-                      loading={toggle.isPending && toggle.variables?.id === w.id}
-                      onClick={() => toggle.mutate({ id: w.id, isPublished: !w.isPublished })}
-                      aria-label={`${w.isPublished ? 'Despublicar' : 'Publicar'} ${w.title}`}
-                    >
-                      {w.isPublished ? 'Despublicar' : 'Publicar'}
-                    </AppButton>
+                    {actionsFor(w.publicationStatus).map((a) => (
+                      <AppButton
+                        key={a.label}
+                        variant="ghost"
+                        loading={toggle.isPending && toggle.variables?.id === w.id && toggle.variables.label === a.label}
+                        onClick={() => toggle.mutate({ id: w.id, body: a.body, label: a.label })}
+                        aria-label={`${a.label} ${w.title}`}
+                      >
+                        {a.label}
+                      </AppButton>
+                    ))}
                   </div>
                 </div>
               </li>

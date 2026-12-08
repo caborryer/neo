@@ -10,6 +10,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { coachRoutes } from '@/app/routes';
+import { ChallengesTabs } from '@/features/daily-challenges/ChallengesTabs';
 import { coachChallengesApi } from './challengesApi';
 import { PhaseBadge, fmtRange } from './labels';
 
@@ -43,6 +44,7 @@ export function CoachChallengesPage() {
           <AppButton><Plus className="size-4" aria-hidden="true" /> Crear reto</AppButton>
         </Link>
       </div>
+      <ChallengesTabs />
 
       <AppCard>
         <div className="flex flex-col gap-3 sm:flex-row">

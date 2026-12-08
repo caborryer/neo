@@ -48,6 +48,25 @@ export function todayInZone(timeZone: string, now: Date = new Date()): string {
   }
 }
 
+/** Instante → fecha (YYYY-MM-DD) y hora (HH:mm) locales en una zona IANA. Zona inválida → hora del navegador. */
+export function zonedParts(instant: Date, timeZone: string): { date: string; time: string } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).formatToParts(instant);
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+    return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
+  } catch {
+    return { date: toDateKey(instant), time: `${pad(instant.getHours())}:${pad(instant.getMinutes())}` };
+  }
+}
+
 /** Suma días a una fecha YYYY-MM-DD. */
 export function addDaysKey(key: string, days: number): string {
   const d = fromDateKey(key);

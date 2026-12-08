@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, StreamableFile } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { UserRole } from '@prisma/client';
+import { DailyEnrollmentStatus, UserRole } from '@prisma/client';
 import type { MediaAssetDto } from '@neo/shared-types';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
 import { PrismaService } from '../database/prisma.service';
@@ -76,9 +76,20 @@ export class MediaService {
     const asset = await this.prisma.mediaAsset.findUnique({ where: { id } });
     if (!asset) throw new NotFoundException('Archivo no encontrado');
     if (user.role !== UserRole.COACH && asset.ownerId !== user.id) {
-      // Excepción: la miniatura de un contenido publicado es visible para todas las usuarias (HU-33).
-      const published = await this.prisma.content.findFirst({ where: { thumbnailAssetId: id, published: true }, select: { id: true } });
-      if (!published) throw new NotFoundException('Archivo no encontrado');
+      // Excepciones: la miniatura de un contenido publicado (HU-33) y la portada o las imágenes de los días
+      // de un reto diario publicado (HU-36) son visibles para todas las usuarias. Una usuaria que ya está
+      // haciendo un reto que luego se despublicó sigue viendo sus imágenes. Dos consultas por índice, en paralelo.
+      const [content, daily] = await Promise.all([
+        this.prisma.content.findFirst({ where: { thumbnailAssetId: id, published: true }, select: { id: true } }),
+        this.prisma.dailyChallenge.findFirst({
+          where: {
+            OR: [{ coverAssetId: id }, { days: { some: { imageAssetId: id } } }],
+            AND: [{ OR: [{ published: true }, { enrollments: { some: { userId: user.id, status: DailyEnrollmentStatus.IN_PROGRESS } } }] }],
+          },
+          select: { id: true },
+        }),
+      ]);
+      if (!content && !daily) throw new NotFoundException('Archivo no encontrado');
     }
     return { file: new StreamableFile(this.storage.open(asset.storageKey)), mimeType: asset.mimeType };
   }

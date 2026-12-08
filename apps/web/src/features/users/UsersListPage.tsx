@@ -11,6 +11,7 @@ import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { coachRoutes } from '@/app/routes';
 import { formatDate } from '@/utils/format';
+import { UsersTabs } from './UsersTabs';
 import { StatusBadge, STATUS_LABEL, isExpired } from './userStatus';
 import { usersApi } from './usersApi';
 
@@ -33,6 +34,7 @@ export function UsersListPage() {
 
   return (
     <div className="flex flex-col gap-4">
+      <UsersTabs />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1>Usuarias</h1>
         <Link to={coachRoutes.usersCreate}>

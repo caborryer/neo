@@ -37,7 +37,7 @@ describe('StorageService', () => {
 describe('MediaService', () => {
   const owner: any = { id: 'u1', role: 'USER', privacyConsentAt: new Date() };
   function setup() {
-    const prisma: any = { mediaAsset: { create: jest.fn().mockImplementation(async ({ data }: any) => ({ id: 'a1', ...data })), findUnique: jest.fn() }, content: { findFirst: jest.fn().mockResolvedValue(null) } };
+    const prisma: any = { mediaAsset: { create: jest.fn().mockImplementation(async ({ data }: any) => ({ id: 'a1', ...data })), findUnique: jest.fn() }, content: { findFirst: jest.fn().mockResolvedValue(null) }, dailyChallenge: { findFirst: jest.fn().mockResolvedValue(null) } };
     const storage: any = { save: jest.fn().mockResolvedValue('k.jpg'), remove: jest.fn(), open: jest.fn().mockReturnValue(require('node:stream').Readable.from([])) };
     const service = new MediaService(prisma, storage, { get: () => 1 } as any); // máximo 1 MB
     return { service, prisma, storage };
@@ -93,5 +93,25 @@ describe('MediaService', () => {
     expect(prisma.content.findFirst.mock.calls[0][0].where).toEqual({ thumbnailAssetId: 'a1', published: true });
     prisma.content.findFirst.mockResolvedValue(null);
     await expect(service.open(owner, 'a1')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('la portada o la imagen de un día de un reto diario publicado la ve cualquier usuaria; la de un borrador, no', async () => {
+    const { service, prisma } = setup();
+    prisma.mediaAsset.findUnique.mockResolvedValue({ id: 'a1', ownerId: 'coach', storageKey: 'k.jpg', mimeType: 'image/jpeg' });
+    prisma.dailyChallenge.findFirst.mockResolvedValue({ id: 'd1' });
+    await expect(service.open(owner, 'a1')).resolves.toMatchObject({ mimeType: 'image/jpeg' });
+    const where = prisma.dailyChallenge.findFirst.mock.calls[0][0].where;
+    expect(where.OR).toEqual([{ coverAssetId: 'a1' }, { days: { some: { imageAssetId: 'a1' } } }]);
+    // Publicado, o la usuaria lo está haciendo (aunque se haya despublicado después).
+    expect(where.AND[0].OR).toEqual([{ published: true }, { enrollments: { some: { userId: 'u1', status: 'IN_PROGRESS' } } }]);
+    prisma.dailyChallenge.findFirst.mockResolvedValue(null);
+    await expect(service.open(owner, 'a1')).rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('el dueño y la Coach abren sus imágenes sin consultar excepciones', async () => {
+    const { service, prisma } = setup();
+    prisma.mediaAsset.findUnique.mockResolvedValue({ id: 'a1', ownerId: 'u1', storageKey: 'k.jpg', mimeType: 'image/jpeg' });
+    await expect(service.open(owner, 'a1')).resolves.toBeDefined();
+    await expect(service.open({ id: 'c1', role: 'COACH' } as any, 'a1')).resolves.toBeDefined();
+    expect(prisma.dailyChallenge.findFirst).not.toHaveBeenCalled();
   });
 });

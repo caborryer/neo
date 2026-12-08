@@ -1,7 +1,7 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { NavLink } from 'react-router-dom';
-import { BottomNavigation, userNavItems } from '@/components/layout/BottomNavigation';
+import { BottomNavigation, navItemActive, userNavItems } from '@/components/layout/BottomNavigation';
 import { userRoutes } from '@/app/routes';
 import { cn } from '@/utils/cn';
 import { LogoutButton } from '@/features/auth/LogoutButton';
@@ -11,6 +11,7 @@ import { ConsentBanner } from '@/features/profile/ConsentBanner';
 
 /** Layout de la usuaria: mobile-first, navegación inferior en móvil y superior en escritorio (§3.6). */
 export function UserLayout() {
+  const { pathname } = useLocation();
   return (
     <div className="min-h-dvh bg-neo-background pb-20 md:pb-0">
       <header className="sticky top-0 z-10 border-b border-neo-border bg-neo-surface">
@@ -19,12 +20,12 @@ export function UserLayout() {
           <nav aria-label="Navegación de escritorio" className="hidden items-center gap-1 md:flex">
             {userNavItems
               .filter((i) => !i.disabled)
-              .map(({ to, label }) => (
+              .map(({ to, label, alsoActiveFor }) => (
                 <NavLink
                   key={to}
                   to={to}
                   className={({ isActive }) =>
-                    cn('rounded-neo-button px-3 py-2 text-sm font-medium', isActive ? 'bg-neo-pink-light text-neo-primary-dark' : 'text-neo-dark hover:bg-neo-neutral')
+                    cn('rounded-neo-button px-3 py-2 text-sm font-medium', navItemActive({ alsoActiveFor }, isActive, pathname) ? 'bg-neo-pink-light text-neo-primary-dark' : 'text-neo-dark hover:bg-neo-neutral')
                   }
                 >
                   {label}

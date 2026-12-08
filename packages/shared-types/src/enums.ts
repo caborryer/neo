@@ -144,3 +144,10 @@ export enum WorkoutCategory {
   STRETCHING = 'STRETCHING',
   OTHER = 'OTHER',
 }
+
+/** HU-36: estado de una participación en un reto diario. */
+export enum DailyEnrollmentStatus {
+  IN_PROGRESS = 'IN_PROGRESS',
+  COMPLETED = 'COMPLETED',
+  ABANDONED = 'ABANDONED',
+}

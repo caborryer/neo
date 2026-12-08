@@ -115,6 +115,8 @@ Componentes:
 
 - Confirmación de sesión completada.
 
+- Novedades de contenido publicadas por la Coach (las 3 más recientes), con enlace «Ver todo» a Contenido.
+
 - Bottom navigation: Inicio, Entrenamientos, Nutrición, Retos y Perfil.
 
 Información dinámica:
@@ -299,10 +301,13 @@ Acciones / comportamiento:
 
 - Crear, editar, activar, suspender, desactivar, reactivar, consultar perfil, progreso, planes y registros.
 
+- Grupos de usuarias (HU-34): pestaña «Grupos» junto a «Usuarias». La Coach crea grupos con nombre, objetivo común y descripción opcional, administra sus integrantes (hasta 100; una usuaria puede estar en varios grupos) y asigna entrenamientos a todo el grupo. Las usuarias no ven los grupos.
+
 ## C03. Calendario Coach
 
 Componentes:
 
+- Etiqueta visible en el menú y título de página: «Asignar entrenamientos».
 - Calendario mensual, selector de fecha, formulario de clase y detalle de asignaciones.
 
 Acciones / comportamiento:
@@ -547,6 +552,10 @@ export enum UserStatus {
 
 - Una clase puede asignarse a múltiples usuarias.
 
+- Disponibilidad de la clase (HU-35): al crear o editar, la Coach elige Borrador, Publicar ahora o Programar publicación (fecha y hora en su zona horaria). Una clase programada se publica sola en ese momento; mientras tanto no se puede asignar y la Coach la ve como «Programada». Publicar ahora, despublicar o cancelar la programación borran la fecha programada.
+
+- Asignación por grupo (HU-34): la Coach puede asignar una clase a uno o varios grupos (hasta 20) y/o a usuarias sueltas. Al asignar, el sistema expande los grupos a sus integrantes de ese momento (fan-out), une y deduplica con las usuarias sueltas (máximo 100 por asignación) y crea una asignación individual por usuaria con las mismas reglas de elegibilidad de siempre. Las integrantes que se agreguen después no reciben asignaciones pasadas; borrar un grupo no borra asignaciones.
+
 - Una asignación puede generar varias sesiones si se permite repetir la rutina.
 
 - Una asignación cancelada no cuenta como pendiente; descanso no cuenta como entrenamiento.
@@ -620,6 +629,19 @@ export enum MealType {
 - Una misma actividad no puede contabilizarse dos veces.
 
 - Se conserva historial de participación.
+
+### 4.6.1. Retos diarios de N días (HU-36)
+
+Un reto diario es un programa de N días (de 1 a 60), por ejemplo «Plancha abdominal 30 días». Es independiente de los entrenamientos y de los retos por fechas de arriba; no cuenta sesiones.
+
+- La Coach define nombre, descripción, portada opcional y, para cada día, nombre, descripción, instrucciones (un paso por línea), duración en segundos (5 a 3600), una aclaración opcional de la duración (p. ej. «cada lado») y una imagen opcional. Los días son consecutivos de 1 a N. Puede partir de la plantilla «Plancha abdominal 30 días», definida en código (no hay semilla en base de datos), y editarla antes de guardar.
+- La usuaria ve «Día X de N». El día 1 es la fecha local en que empieza el reto (en su zona horaria); cada día calendario siguiente habilita un día más, hasta N. Puede ponerse al día marcando días anteriores que dejó pendientes, pero no puede adelantarse a días futuros.
+- Marcar o desmarcar un día es idempotente. Al marcar el día N-ésimo (completar los N días) la participación pasa a COMPLETED, se registra la fecha y la usuaria recibe una notificación de reto completado, una sola vez. Un reto completado ya no se puede desmarcar.
+- Cada intento es una participación nueva: se puede volver a empezar tras completar o abandonar y el historial se conserva. La usuaria tiene una sola participación EN CURSO por reto. La lista «Historial de retos completados» muestra las completadas.
+- La Coach ve, por reto, cuántas usuarias lo hacen y cuántas lo completaron, y por participante su fecha de inicio, días completados (X/N) y estado.
+- Con participaciones (de cualquier estado) la Coach no puede cambiar la cantidad de días ni eliminar el reto; sí puede editar textos, imágenes y duraciones, y despublicarlo. Al publicarlo, las usuarias activas reciben un aviso.
+- Una usuaria nunca ve un reto sin publicar. Excepción: si ya tiene una participación EN CURSO (o terminada) en un reto que luego se despublicó, puede seguir viéndolo y continuarlo; no puede empezarlo de nuevo.
+- Los tiempos son orientativos: la pantalla muestra siempre la nota «Los tiempos son orientativos. Adapta la duración a tu condición, descansa cuando lo necesites y detente si sientes dolor.».
 
 ## 4.7. Adherencia
 
@@ -816,7 +838,9 @@ neo/
 | Nutrición      | NutritionPlan, NutritionPlanVersion, NutritionPlanDay, NutritionPlanMeal, NutritionPlanFood, NutritionPlanAssignment |
 | Diario         | MealLog, FoodSchedule                                                                                                |
 | Retos          | Challenge, ChallengeParticipant, ChallengeActivity                                                                   |
+| Retos diarios  | DailyChallenge, DailyChallengeDay, DailyChallengeEnrollment, DailyChallengeCompletion                                |
 | Contenido      | Content                                                                                                              |
+| Grupos         | UserGroup, UserGroupMember                                                                                           |
 | Archivos       | MediaAsset                                                                                                           |
 | Notificaciones | Notification                                                                                                         |
 | Auditoría      | AuditLog                                                                                                             |
@@ -841,6 +865,9 @@ Challenge 1 ── N ChallengeParticipant
 ChallengeParticipant 1 ── N ChallengeActivity
 User 1 ── N Notification
 User 1 ── N MediaAsset
+User (Coach) 1 ── N UserGroup
+UserGroup 1 ── N UserGroupMember
+User 1 ── N UserGroupMember
 ```
 
 
@@ -915,6 +942,8 @@ La actualización del estado y la creación del evento deben ejecutarse en una m
   "equipment": ["Mat de yoga", "Botella de agua"],
   "tips": ["Mantén la espalda recta", "Controla la respiración"],
   "isPublished": true,
+  "publishAt": null,
+  "publicationStatus": "PUBLISHED",
   "createdById": "coach-001"
 }
 ```
@@ -936,13 +965,17 @@ model Workout {
   equipment        Json?
   tips             Json?
   isPublished      Boolean  @default(false)
+  publishAt        DateTime?   // HU-35: instante UTC de la publicación programada
   createdById      String
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   assignments      WorkoutAssignment[]
   @@index([isPublished])
+  @@index([publishAt])
 }
 ```
+
+Publicación programada (HU-35): una clase está publicada si `isPublished = true` o `publishAt <= ahora`; se evalúa al leer, sin tareas programadas. Estado (`publicationStatus`): `PUBLISHED`, `SCHEDULED` (sin publicar y `publishAt` futuro) o `DRAFT`. El DTO devuelve `isPublished` efectivo. Publicar ahora o despublicar (fijar `isPublished` explícitamente) pone `publishAt = null`.
 
 
 ## 7.6. WorkoutAssignment, WorkoutSession y WorkoutFeedback
@@ -1169,6 +1202,50 @@ plannedMealId es opcional. Los horarios configurados por la usuaria son independ
 
 ChallengeActivity permite identificar las actividades que aportan progreso y evitar contar dos veces una misma sesión.
 
+## 7.9.1. UserGroup y UserGroupMember (HU-34)
+
+```json
+// UserGroup
+{
+  "id": "group-001",
+  "name": "Corredoras de la mañana",
+  "objective": "Correr 5K en 8 semanas",
+  "description": "Salidas los domingos.",
+  "createdById": "coach-001"
+}
+```
+
+```json
+// UserGroupMember (clave primaria compuesta: groupId + userId)
+{
+  "groupId": "group-001",
+  "userId": "user-001",
+  "addedAt": "2026-12-07T10:00:00.000Z"
+}
+```
+
+- `name` (2–80 caracteres) es único sin distinguir mayúsculas (índice único sobre `lower(name)`); `objective` es obligatorio (2–200); `description` es opcional (máximo 500).
+- Solo cuentas con rol USER pueden ser integrantes, en cualquier estado de acceso (al asignar se omiten las no activas con el motivo). Máximo 100 integrantes por grupo.
+- Borrar un grupo elimina sus integrantes en cascada; las asignaciones de entrenamiento ya creadas son filas individuales y no se tocan.
+
+## 7.9.2. Retos diarios (HU-36)
+
+```json
+// DailyChallenge
+{ "id": "dc-001", "name": "Plancha abdominal 30 días", "description": "…", "coverAssetId": null, "published": true, "createdById": "coach-001" }
+// DailyChallengeDay (único por challengeId + dayNumber)
+{ "challengeId": "dc-001", "dayNumber": 1, "name": "Plancha tradicional", "description": "…", "instructions": "Paso 1\nPaso 2", "durationSeconds": 15, "durationNote": null, "imageAssetId": null }
+// DailyChallengeEnrollment
+{ "id": "en-001", "challengeId": "dc-001", "userId": "user-001", "startedOn": "2026-12-08", "status": "IN_PROGRESS", "completedAt": null, "abandonedAt": null }
+// DailyChallengeCompletion (clave primaria compuesta: enrollmentId + dayNumber)
+{ "enrollmentId": "en-001", "dayNumber": 1, "completedAt": "2026-12-08T14:00:00.000Z" }
+```
+
+- `DailyChallenge.name` 2–120; `description` hasta 2000; `coverAssetId` y `DailyChallengeDay.imageAssetId` apuntan a `MediaAsset` (ON DELETE SET NULL) y deben ser imágenes de la Coach. `DailyChallengeDay`: `dayNumber` 1–60, contiguos desde 1; `name` hasta 120; `description` hasta 1000; `instructions` hasta 2000; `durationSeconds` 5–3600; `durationNote` hasta 60. Los días se borran en cascada con el reto.
+- `DailyChallengeEnrollment.startedOn` (`DATE`) es la fecha local de la usuaria al empezar. Estado `IN_PROGRESS` · `COMPLETED` · `ABANDONED`. Un reto con participaciones no se puede borrar (`ON DELETE RESTRICT`). Índice único parcial: una sola participación `IN_PROGRESS` por (`userId`, `challengeId`) (`prisma/sql/constraints.sql` y migración fase 11).
+- Día actual: `currentDay = min(N, diasEntre(hoyEn(zonaDeLaUsuaria), startedOn) + 1)`, donde N es la cantidad de días del reto. Se calcula siempre en el backend (`apps/api/src/common/dates.ts`); marcar un día `d` exige `1 ≤ d ≤ currentDay`.
+- Porcentaje: `round(díasCompletados / N × 100)`.
+
 ## 7.10. Content, MediaAsset, Notification y AuditLog
 
 ```json
@@ -1244,15 +1321,28 @@ Prefijo general: /api/v1. Usar controladores NestJS, DTOs, Guards y servicios de
 | PATCH      | /coach/users/:id/access         | Modificar acceso    |
 | GET        | /coach/users/:id/access-history | Historial de acceso |
 
+## Grupos de usuarias (HU-34)
+
+Todos los endpoints son solo de la Coach.
+
+| **Método** | **Endpoint**                | **Función**                                                        |
+|------------|-----------------------------|--------------------------------------------------------------------|
+| POST       | /coach/groups               | Crear grupo (nombre, objetivo, descripción, userIds opcional)      |
+| GET        | /coach/groups               | Listar grupos (paginación, búsqueda por nombre u objetivo)         |
+| GET        | /coach/groups/:id           | Detalle con integrantes                                            |
+| PATCH      | /coach/groups/:id           | Editar nombre, objetivo o descripción                              |
+| PUT        | /coach/groups/:id/members   | Reemplazar el conjunto de integrantes (`userIds`, 0 a 100)         |
+| DELETE     | /coach/groups/:id           | Eliminar el grupo y sus integrantes (204)                          |
+
 ## Entrenamientos
 
 | **Método** | **Endpoint**                   | **Función**                  |
 |------------|--------------------------------|------------------------------|
-| POST       | /coach/workouts                | Crear clase                  |
+| POST       | /coach/workouts                | Crear clase (`isPublished` o programar con `publishOn` AAAA-MM-DD + `publishTime` HH:mm en la zona de la Coach, HU-35) |
 | GET        | /workouts                      | Consultar clases autorizadas |
 | GET        | /workouts/:id                  | Detalle                      |
-| PATCH      | /coach/workouts/:id            | Editar                       |
-| POST       | /coach/workout-assignments     | Asignar                      |
+| PATCH      | /coach/workouts/:id            | Editar (`publishOn: null` y `publishTime: null` cancelan la programación; el listado acepta `status=PUBLISHED\|SCHEDULED\|DRAFT`) |
+| POST       | /coach/workout-assignments     | Asignar (`userIds` y/o `groupIds`, HU-34) |
 | GET        | /workout-assignments           | Calendario                   |
 | PATCH      | /coach/workout-assignments/:id | Modificar asignación         |
 | POST       | /workout-sessions              | Registrar sesión             |
@@ -1297,6 +1387,26 @@ Prefijo general: /api/v1. Usar controladores NestJS, DTOs, Guards y servicios de
 | POST       | /coach/content           | Crear contenido     |
 | PATCH      | /coach/content/:id       | Editar contenido    |
 | GET        | /content                 | Consultar contenido |
+
+## Retos diarios (HU-36)
+
+Las rutas estáticas (`templates`, `history`) se declaran antes que las de `:id`.
+
+| **Método** | **Endpoint**                                     | **Rol** | **Función**                                                                                          |
+|------------|--------------------------------------------------|---------|------------------------------------------------------------------------------------------------------|
+| GET        | /coach/daily-challenges/templates                | Coach   | Plantillas definidas en código («Plancha abdominal 30 días»)                                         |
+| POST       | /coach/daily-challenges                          | Coach   | Crear reto con su arreglo `days` (1 a 60, consecutivos)                                              |
+| GET        | /coach/daily-challenges                          | Coach   | Listar (paginación, búsqueda, `published`) con días y participaciones en curso / completadas         |
+| GET        | /coach/daily-challenges/:id                      | Coach   | Detalle con días y participantes (nombre, estado, inicio, días completados, día actual)              |
+| PATCH      | /coach/daily-challenges/:id                      | Coach   | Editar campos y/o reemplazar `days`; `published` publica o despublica (400 si cambia la cantidad de días con participaciones) |
+| DELETE     | /coach/daily-challenges/:id                      | Coach   | Eliminar (204); 409 si tiene participaciones                                                         |
+| GET        | /daily-challenges                                | Usuaria | Retos publicados (y los que ya está haciendo) con el resumen de su participación en curso           |
+| GET        | /daily-challenges/history                        | Usuaria | Sus retos completados, del más reciente al más antiguo                                               |
+| GET        | /daily-challenges/:id                            | Usuaria | Detalle: los N días y su participación (`completedDayNumbers`, `currentDay`, `percent`, `startedOn`) |
+| POST       | /daily-challenges/:id/join                       | Usuaria | Empezar (o volver a empezar): crea una participación nueva; 409 si ya hay una en curso; 404 si no está publicado |
+| POST       | /daily-challenges/:id/abandon                    | Usuaria | Abandonar la participación en curso                                                                  |
+| PUT        | /daily-challenges/:id/days/:dayNumber/complete   | Usuaria | Marcar un día (idempotente); 400 «Este día aún no está disponible» si `dayNumber > currentDay`        |
+| DELETE     | /daily-challenges/:id/days/:dayNumber/complete   | Usuaria | Desmarcar un día; 409 «El reto ya está completado» si ya terminó                                      |
 
 ## Estadísticas
 
@@ -1375,6 +1485,8 @@ La modalidad inicial será YouTube no listado. Un video no listado puede visuali
 
 - Si se requiere exclusividad real, evaluar proveedor con URLs firmadas, tokens y restricciones de reproducción.
 
+- Si el autor del video bloquea la incrustación (p. ej. por derechos de autor), el reproductor lo detecta mediante los mensajes del propio iframe y muestra una tarjeta con el botón «Ver en YouTube», que abre el video en una pestaña nueva.
+
 ```tsx
 interface YouTubePlayerProps {
   videoId: string;
@@ -1387,7 +1499,7 @@ export function YouTubePlayer({ videoId }: YouTubePlayerProps) {
     <div className="aspect-video w-full overflow-hidden rounded-xl">
       <iframe
         className="h-full w-full"
-        src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}`}
+        src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?enablejsapi=1`}
         title="Neo Workout"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
         allowFullScreen
@@ -1469,6 +1581,8 @@ export function YouTubePlayer({ videoId }: YouTubePlayerProps) {
   /nutrition/reminders
   /challenges
   /challenges/:id
+  /daily-challenges/:id
+  /daily-challenges/history
   /profile
   /notifications
 ```
@@ -1488,6 +1602,10 @@ export function YouTubePlayer({ videoId }: YouTubePlayerProps) {
   /users/:id/diary
   /users/:id/access
   /users/:id/statistics
+  /users/groups
+  /users/groups/create
+  /users/groups/:id
+  /users/groups/:id/edit
   /calendar
   /workouts
   /workouts/create
@@ -1502,10 +1620,16 @@ export function YouTubePlayer({ videoId }: YouTubePlayerProps) {
   /content/create
   /content/:id/edit
   /challenges
+  /challenges/daily
+  /challenges/daily/create
+  /challenges/daily/:id
+  /challenges/daily/:id/edit
   /statistics
   /messages
   /settings
 ```
+
+Las rutas estáticas `/challenges/daily/…` ganan sobre `/challenges/:id` por especificidad. «Retos» sigue activo en el menú lateral y la sección tiene las pestañas «Retos por fechas» y «Retos diarios».
 
 
 Todas las rutas requieren autenticación y autorización. El backend siempre valida permisos.
@@ -1866,6 +1990,9 @@ Estas decisiones no están aprobadas todavía y deben cerrarse antes de implemen
 | Asignación de entrenamientos | Individual; plantillas semanales reutilizables; o ambas.                                                                      | Modelo de plantillas, calendario y generación de asignaciones.    |
 | Estructura nutricional       | Planes semanales de 7 días; cantidad configurable de días; o ambas.                                                           | Modelo de días, plantillas y calendario de planes.                |
 | Comunicación                 | Comentarios contextuales; mensajería privada; o ambos.                                                                        | Alcance de mensajes, conversaciones, notificaciones y moderación. |
+| Grupos                       | Fan-out a asignaciones individuales al asignar; los nuevos integrantes no heredan asignaciones pasadas.                       | Sin tabla de asignaciones por grupo: cada usuaria tiene su fila.  |
+| Retos diarios                | El día 1 es el día en que la usuaria empieza (fecha local); puede ponerse al día con días anteriores; no puede adelantarse.     | `currentDay` calculado en backend con su zona horaria; `startedOn` es fecha local. |
+| Publicación programada     | Publicación programada evaluada al leer (sin tareas programadas); la hora se interpreta en la zona de la Coach.               | Columna `Workout.publishAt`; sin cron ni colas.                   |
 
 ## 17.1. Recomendaciones iniciales (no decisiones confirmadas)
 

@@ -15,7 +15,7 @@ Ejecuta esta lista en el servidor de pruebas antes de cada entrega. Ningún fluj
 ## Manual — Coach
 - [ ] Login, logout, recuperar contraseña (llega correo, enlace de un solo uso).
 - [ ] Crear usuaria, reenviar invitación, editar datos, suspender/reactivar/fecha de expiración.
-- [ ] Crear ejercicios, entrenamientos, asignarlos a una usuaria; ver calendario.
+- [ ] Crear ejercicios, entrenamientos, asignarlos a una usuaria; ver el calendario (menú «Asignar entrenamientos»).
 - [ ] Crear plan nutricional y publicarlo; ver revisión de diario de comidas y comentar.
 - [ ] Dashboard: adherencia, alertas de riesgo, seguimiento (marcar atendida), umbrales en ajustes.
 - [ ] Vista 360 de una usuaria; historial de acceso.
@@ -29,6 +29,8 @@ Ejecuta esta lista en el servidor de pruebas antes de cada entrega. Ningún fluj
 - [ ] Perfil: editar datos, cambiar contraseña (cierra otras sesiones), horarios de comida, preferencias de recordatorio.
 - [ ] Estadísticas.
 - [ ] Contenido: ver lista por categoría, abrir un artículo y reproducir un video; los borradores no aparecen.
+- [ ] Video con incrustación bloqueada (p. ej. contenido con derechos de autor): se ve la tarjeta 'Ver en YouTube' y abre YouTube en otra pestaña.
+- [ ] Publicar contenido como Coach (casilla «Publicado» marcada por defecto) y verificar que aparece en el Inicio de la usuaria bajo «Novedades de tu Coach»; los borradores no aparecen.
 - [ ] Retos: inscribirse, completar una sesión y ver avanzar el progreso; marcar "Parcial" lo descuenta; al llegar a la meta llega el aviso.
 - [ ] Coach: crear/editar/publicar/eliminar contenido; crear reto, publicarlo y ver el avance de participantes (meta y fechas bloqueadas con participantes).
 
@@ -68,3 +70,40 @@ Ejecuta esta lista en el servidor de pruebas antes de cada entrega. Ningún fluj
 - [ ] Usuaria sin Coach asignada: al enviar recibe el aviso de que aún no tiene Coach.
 - [ ] Usuaria suspendida o inactiva: no aparece en la lista de la Coach y no puede abrir `/app/messages` (acceso bloqueado).
 - [ ] Una usuaria no puede leer el hilo de otra (el API solo usa su propia sesión); un id ajeno en `/coach/conversations/:id` desde una usuaria → 403.
+
+## Grupos de usuarias (HU-34 · C02 / C03)
+
+- [ ] Coach: en «Usuarias» aparecen las pestañas «Usuarias» y «Grupos»; «Grupos» abre `/coach/users/groups` (no una ficha de usuaria) y «Usuarias» sigue activo en el menú lateral.
+- [ ] Crear un grupo con nombre, objetivo común y descripción opcional, eligiendo integrantes con el buscador; un nombre repetido (también cambiando mayúsculas) muestra «Ya existe un grupo con ese nombre».
+- [ ] Detalle del grupo: se ven integrantes con estado y enlace a su ficha; «Editar integrantes» agrega y quita usuarias (también suspendidas) y el conteo se actualiza en el listado.
+- [ ] «Asignar entrenamiento» desde el grupo abre el diálogo con el grupo preseleccionado; las integrantes no activas aparecen en «No se pudo asignar a» con su nombre y el motivo.
+- [ ] En el calendario se puede asignar solo a uno o varios grupos, o combinar grupos y usuarias sueltas: una usuaria repetida recibe una sola asignación.
+- [ ] Un grupo sin integrantes no se puede asignar («Los grupos seleccionados no tienen integrantes»).
+- [ ] Una integrante agregada después de asignar no ve la asignación pasada; eliminar el grupo (con confirmación) no borra asignaciones ya hechas.
+- [ ] Una usuaria no ve grupos en ninguna pantalla y `/coach/groups` le responde 403.
+
+## Retos diarios (HU-36 · U07 / C08)
+
+- [ ] Coach: en «Retos» aparecen las pestañas «Retos por fechas» y «Retos diarios»; «Retos diarios» abre `/coach/challenges/daily` (no el detalle de un reto por fechas) y «Retos» sigue activo en el menú lateral.
+- [ ] Coach: «Crear reto diario» → «Usar plantilla: Plancha abdominal 30 días» rellena nombre, descripción y los 30 días; se puede editar cualquier día, subir imagen por día y portada, y agregar o quitar el último día.
+- [ ] Un error de validación de un día (nombre vacío, duración fuera de 5–3600) aparece en ese día, que se abre solo.
+- [ ] Publicar el reto avisa a las usuarias activas («Nuevo reto»); guardarlo de nuevo ya publicado no repite el aviso.
+- [ ] Usuaria: en «Retos» ve la sección «Retos diarios» (con «Día X de N», barra y porcentaje si participa) y el enlace «Historial de retos completados».
+- [ ] «Empezar reto» crea la participación; hoy es «Día 1 de N». Con el reto en progreso se ve «Reto de hoy» con imagen, descripción, instrucciones numeradas y duración.
+- [ ] Marcar «Marcar reto como completado» actualiza al instante el porcentaje y muestra «¡Hecho por hoy!»; si falla el servidor se revierte con un mensaje. Se puede desmarcar.
+- [ ] Al día siguiente (hora local de la usuaria) se habilita el siguiente día; los días futuros aparecen bloqueados y no se pueden marcar (tampoco por API: 400 «Este día aún no está disponible»). Los días pasados pendientes se pueden marcar para ponerse al día.
+- [ ] Cambio de día en la zona horaria de la usuaria: a las 23:30 hora de Bogotá el día siguiente sigue bloqueado y a las 00:00 se habilita.
+- [ ] Al completar los N días aparece «¡Felicitaciones! Completaste los N días» con la fecha, llega una sola notificación «¡Completaste el reto!» que abre el reto, y «Volver a empezar» crea una participación nueva desde el día 1.
+- [ ] «Abandonar reto» pide confirmación; tras abandonar se puede empezar de nuevo.
+- [ ] El historial lista los completados con fecha de inicio y finalización; sin ninguno muestra el estado vacío.
+- [ ] Coach: el detalle muestra participantes con inicio, días completados X/N y estado. Con participaciones no se puede cambiar la cantidad de días («Ya hay usuarias en este reto…») ni eliminar el reto; sin participaciones, «Eliminar» pide confirmación.
+- [ ] Un reto sin publicar no aparece a la usuaria y su enlace directo da «No encontramos ese reto.»; si ya lo estaba haciendo, lo sigue viendo y puede continuarlo.
+- [ ] Las imágenes de un reto publicado se ven para la usuaria; las de un borrador responden 404.
+
+## Publicación programada de clases (HU-35 · C03)
+
+- [ ] Al crear o editar una clase aparece «Disponibilidad» con Borrador, Publicar ahora y Programar publicación; por defecto, Borrador.
+- [ ] Programar muestra fecha y hora con la zona horaria de la Coach; sin fecha u hora, o con una fecha pasada, no deja guardar.
+- [ ] En el listado la clase aparece como «Programada · fecha y hora» y no se puede asignar («Esta clase se publicará el …»); el filtro «Programadas» la encuentra.
+- [ ] Al llegar la hora la clase pasa a «Publicada» sin intervención y ya se puede asignar y aparece en el diálogo de asignación.
+- [ ] «Publicar ahora», «Cancelar programación» y «Despublicar» borran la fecha programada; al editar una clase programada se precargan fecha y hora.

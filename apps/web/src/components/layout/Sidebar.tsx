@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import {
-  BookOpen, Camera, CalendarDays, ChartColumn, Dumbbell, House, MessageCircle, Settings, Trophy, UserRound, Utensils,
+  BookOpen, Camera, CalendarPlus, ChartColumn, Dumbbell, House, MessageCircle, Settings, Trophy, UserRound, Utensils,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
@@ -17,7 +17,7 @@ interface Item {
 export const coachNavItems: Item[] = [
   { to: coachRoutes.dashboard, label: 'Dashboard', icon: House },
   { to: coachRoutes.users, label: 'Usuarias', icon: UserRound },
-  { to: coachRoutes.calendar, label: 'Calendario', icon: CalendarDays },
+  { to: coachRoutes.calendar, label: 'Asignar entrenamientos', icon: CalendarPlus },
   { to: coachRoutes.workouts, label: 'Entrenamientos', icon: Dumbbell },
   { to: coachRoutes.nutritionPlans, label: 'Planes nutricionales', icon: Utensils },
   { to: coachRoutes.foodReviews, label: 'Revisión alimenticia', icon: Camera },

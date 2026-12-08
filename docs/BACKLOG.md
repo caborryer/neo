@@ -17,6 +17,9 @@ Detalle completo (criterios Gherkin, casos borde) en el documento de Claude: <ht
 | 6 | Contenido y retos (posterior al MVP) | — | — |
 | 7 | Estadísticas avanzadas (posterior al MVP) | — | — |
 | 8 | Mensajería individual (posterior al MVP) | — | — |
+| 9 | Grupos de usuarias y asignación por grupo (posterior al MVP) | — | — |
+| 10 | Publicación programada de clases (posterior al MVP) | — | — |
+| 11 | Retos diarios de N días (posterior al MVP) | — | — |
 
 ## Historias
 
@@ -55,6 +58,13 @@ Detalle completo (criterios Gherkin, casos borde) en el documento de Claude: <ht
 | HU-31 | Estadísticas avanzadas | C05 | Baja | 7 | Hecha (Fase 7) |
 | HU-32 | Mensajería individual | C09 | Baja | 8 | Hecha (Fase 8) |
 | HU-33 | Gestión de contenido | C04 | Baja | 6 | Hecha (Fase 6) |
+| HU-34 | Grupos de usuarias y asignación por grupo | C02 / C03 | Media | 9 | Hecha (Fase 9) |
+| HU-35 | Programar la publicación de una clase | C03 | Media | 10 | Hecha (Fase 10) |
+| HU-36 | Retos diarios de N días (p. ej. plancha 30 días) | U07 / C08 | Media | 11 | Hecha (Fase 11) |
+
+## Correcciones
+
+- Corrección: el Inicio muestra las novedades de contenido (HU-16/HU-33).
 
 ## Línea de corte (si hay atraso)
 

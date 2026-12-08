@@ -101,6 +101,12 @@ enum ChallengeParticipantStatus {
   ABANDONED
 }
 
+enum DailyEnrollmentStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
 enum ContentCategory {
   RECIPES
   NUTRITION
@@ -184,6 +190,10 @@ model User {
   auditLogs            AuditLog[]
   riskFollowUpsAbout   RiskFollowUp[]           @relation("FollowUpUser")
   riskFollowUpsMade    RiskFollowUp[]           @relation("FollowUpBy")
+  createdGroups        UserGroup[]              @relation("GroupCreatedBy")
+  groupMemberships     UserGroupMember[]        @relation("GroupMemberUser")
+  createdDailyChallenges DailyChallenge[]       @relation("DailyChallengeCreatedBy")
+  dailyChallengeEnrollments DailyChallengeEnrollment[] @relation("DailyEnrollmentUser")
 
   @@index([coachId])
   @@index([role, status])
@@ -250,6 +260,8 @@ model MediaAsset {
   workoutThumbnails Workout[] @relation("WorkoutThumbnail")
   mealLogImages     MealLog[] @relation("MealLogImage")
   contentThumbnails Content[] @relation("ContentThumbnail")
+  dailyChallengeCovers DailyChallenge[]    @relation("DailyChallengeCover")
+  dailyChallengeDayImages DailyChallengeDay[] @relation("DailyChallengeDayImage")
 
   @@index([ownerId])
 }
@@ -271,6 +283,8 @@ model Workout {
   equipment        Json?
   tips             Json?
   isPublished      Boolean         @default(false)
+  /// HU-35: instante (UTC) en que la clase se publica sola. Se evalúa al leer; no hay tarea programada.
+  publishAt        DateTime?
   createdById      String
   createdBy        User            @relation("WorkoutCreatedBy", fields: [createdById], references: [id])
   createdAt        DateTime        @default(now())
@@ -279,6 +293,7 @@ model Workout {
   assignments WorkoutAssignment[]
 
   @@index([isPublished])
+  @@index([publishAt])
 }
 
 model WorkoutAssignment {
@@ -602,4 +617,102 @@ model RiskFollowUp {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// ─── Fase 9: grupos de usuarias (HU-34) ─────────────────────────────────
+
+/// Grupo de usuarias con un objetivo común. Solo lo ve la Coach. El nombre es único sin distinguir
+/// mayúsculas (índice sobre lower(name) en prisma/sql/constraints.sql y en la migración fase9).
+model UserGroup {
+  id          String   @id @default(uuid())
+  name        String
+  objective   String
+  description String?
+  createdById String
+  createdBy   User     @relation("GroupCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members UserGroupMember[]
+}
+
+/// Integrante de un grupo. Una usuaria puede estar en varios grupos. Al borrar el grupo se borran sus integrantes.
+model UserGroupMember {
+  groupId String
+  group   UserGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User      @relation("GroupMemberUser", fields: [userId], references: [id])
+  addedAt DateTime  @default(now())
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+// ─── Fase 11: retos diarios de N días (HU-36) ───────────────────────────
+
+/// Programa de N días (1..60), p. ej. «Plancha abdominal 30 días». Independiente de los retos por fechas (Challenge).
+model DailyChallenge {
+  id           String      @id @default(uuid())
+  name         String
+  description  String?
+  coverAssetId String?
+  cover        MediaAsset? @relation("DailyChallengeCover", fields: [coverAssetId], references: [id], onDelete: SetNull)
+  published    Boolean     @default(false)
+  createdById  String
+  createdBy    User        @relation("DailyChallengeCreatedBy", fields: [createdById], references: [id])
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  days        DailyChallengeDay[]
+  enrollments DailyChallengeEnrollment[]
+
+  @@index([published])
+}
+
+/// Un día del programa. Los dayNumber son contiguos 1..N (se valida al guardar).
+model DailyChallengeDay {
+  id              String         @id @default(uuid())
+  challengeId     String
+  challenge       DailyChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  dayNumber       Int
+  name            String
+  description     String
+  instructions    String
+  durationSeconds Int
+  /// Aclaración de la duración, p. ej. «cada lado».
+  durationNote    String?
+  imageAssetId    String?
+  image           MediaAsset?    @relation("DailyChallengeDayImage", fields: [imageAssetId], references: [id], onDelete: SetNull)
+
+  @@unique([challengeId, dayNumber])
+}
+
+/// Participación de una usuaria. Se crea una NUEVA por cada intento (el historial se conserva).
+/// Índice único parcial «una IN_PROGRESS por usuaria y reto» en prisma/sql/constraints.sql y en la migración fase11.
+model DailyChallengeEnrollment {
+  id          String                    @id @default(uuid())
+  challengeId String
+  challenge   DailyChallenge            @relation(fields: [challengeId], references: [id], onDelete: Restrict)
+  userId      String
+  user        User                      @relation("DailyEnrollmentUser", fields: [userId], references: [id])
+  /// Fecha local de la usuaria al empezar; el «día 1» es ese mismo día.
+  startedOn   DateTime                  @db.Date
+  status      DailyEnrollmentStatus     @default(IN_PROGRESS)
+  completedAt DateTime?
+  abandonedAt DateTime?
+  createdAt   DateTime                  @default(now())
+
+  completions DailyChallengeCompletion[]
+
+  @@index([userId, status])
+  @@index([challengeId])
+}
+
+model DailyChallengeCompletion {
+  enrollmentId String
+  enrollment   DailyChallengeEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  dayNumber    Int
+  completedAt  DateTime                 @default(now())
+
+  @@id([enrollmentId, dayNumber])
 }

@@ -65,7 +65,7 @@ const fromContent = (c: ContentDto): FormValues => ({
   published: c.published,
 });
 
-const EMPTY: FormValues = { title: '', description: '', category: '', type: '', body: '', video: '', thumbnailAssetId: '', published: false };
+const EMPTY: FormValues = { title: '', description: '', category: '', type: '', body: '', video: '', thumbnailAssetId: '', published: true };
 
 function ContentForm({ content }: { content?: ContentDto }) {
   const navigate = useNavigate();
@@ -162,7 +162,7 @@ function ContentForm({ content }: { content?: ContentDto }) {
               error={errors.video?.message}
               {...register('video')}
             />
-            {videoId && <YouTubePlayer videoId={videoId} title="Vista previa del video" />}
+            {videoId && <YouTubePlayer videoId={videoId} title="Vista previa del video" variant="preview" />}
           </>
         )}
 
@@ -182,7 +182,7 @@ function ContentForm({ content }: { content?: ContentDto }) {
 
         <label className="flex min-h-11 items-center gap-3 text-sm">
           <input type="checkbox" className="size-5 accent-[var(--color-neo-primary)]" {...register('published')} />
-          <span><strong>Publicado</strong> — las usuarias solo ven el contenido publicado</span>
+          <span><strong>Publicado</strong> — si está marcado, las usuarias lo ven en su Inicio y en Contenido; si no, se guarda como borrador y solo tú lo ves</span>
         </label>
         <div className="flex justify-end gap-2">
           <Link to={coachRoutes.content}><AppButton variant="secondary">Cancelar</AppButton></Link>

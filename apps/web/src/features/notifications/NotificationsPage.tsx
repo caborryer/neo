@@ -30,7 +30,10 @@ export function targetOf(n: NotificationDto, isCoach: boolean): string | null {
       return isCoach ? coachRoutes.foodReviews : null;
     case 'CHALLENGE_PUBLISHED':
     case 'CHALLENGE_COMPLETED':
-      return !isCoach && typeof d.challengeId === 'string' ? userRoutes.challenge(d.challengeId) : userRoutes.challenges;
+      if (isCoach) return userRoutes.challenges;
+      // HU-36: los avisos de retos diarios llevan dailyChallengeId.
+      if (typeof d.dailyChallengeId === 'string') return userRoutes.dailyChallenge(d.dailyChallengeId);
+      return typeof d.challengeId === 'string' ? userRoutes.challenge(d.challengeId) : userRoutes.challenges;
     case 'NEW_MESSAGE':
       return isCoach ? (typeof d.threadUserId === 'string' ? coachRoutes.messageThread(d.threadUserId) : coachRoutes.messages) : userRoutes.messages;
     case 'FEEDBACK_RECEIVED':

@@ -20,6 +20,8 @@ import { StatisticsModule } from './statistics/statistics.module';
 import { ContentModule } from './content/content.module';
 import { ChallengesModule } from './challenges/challenges.module';
 import { MessagesModule } from './messages/messages.module';
+import { GroupsModule } from './groups/groups.module';
+import { DailyChallengesModule } from './daily-challenges/daily-challenges.module';
 import { FoodSchedulesModule } from './food-schedules/food-schedules.module';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { CsrfGuard } from './common/guards/csrf.guard';
@@ -56,6 +58,8 @@ import { TransformResponseInterceptor } from './common/interceptors/transform-re
     ContentModule,
     ChallengesModule,
     MessagesModule,
+    GroupsModule,
+    DailyChallengesModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

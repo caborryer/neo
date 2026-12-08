@@ -7,6 +7,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { ProgressBar } from '@/components/ui/ProgressBar';
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { userRoutes } from '@/app/routes';
+import { DailyChallengesSection } from '@/features/daily-challenges/DailyChallengesSection';
 import { challengesApi } from './challengesApi';
 import { ParticipationBadge, PhaseBadge, fmtRange } from './labels';
 
@@ -17,6 +18,8 @@ export function UserChallengesPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1>Retos</h1>
+      <DailyChallengesSection />
+      <h2 className="text-lg">Retos por fechas</h2>
       {isPending ? (
         <AppCard><SkeletonLoader lines={5} /></AppCard>
       ) : isError ? (

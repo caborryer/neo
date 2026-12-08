@@ -16,6 +16,9 @@ export const userRoutes = {
   nutritionReminders: '/app/nutrition/reminders',
   challenges: '/app/challenges',
   challenge: (id = ':id') => `/app/challenges/${id}`,
+  // HU-36: retos diarios. «history» es estática y gana sobre :id.
+  dailyChallengesHistory: '/app/daily-challenges/history',
+  dailyChallenge: (id = ':id') => `/app/daily-challenges/${id}`,
   content: '/app/content',
   contentItem: (id = ':id') => `/app/content/${id}`,
   profile: '/app/profile',
@@ -29,6 +32,11 @@ export const coachRoutes = {
   users: '/coach/users',
   usersCreate: '/coach/users/create',
   user: (id = ':id') => `/coach/users/${id}`,
+  // HU-34: rutas estáticas bajo /coach/users; ganan sobre /coach/users/:id por especificidad.
+  groups: '/coach/users/groups',
+  groupsCreate: '/coach/users/groups/create',
+  group: (id = ':id') => `/coach/users/groups/${id}`,
+  groupEdit: (id = ':id') => `/coach/users/groups/${id}/edit`,
   calendar: '/coach/calendar',
   workouts: '/coach/workouts',
   workoutsCreate: '/coach/workouts/create',
@@ -46,6 +54,11 @@ export const coachRoutes = {
   challengesCreate: '/coach/challenges/create',
   challenge: (id = ':id') => `/coach/challenges/${id}`,
   challengeEdit: (id = ':id') => `/coach/challenges/${id}/edit`,
+  // HU-36: retos diarios; rutas estáticas bajo /coach/challenges que ganan sobre /coach/challenges/:id.
+  dailyChallenges: '/coach/challenges/daily',
+  dailyChallengesCreate: '/coach/challenges/daily/create',
+  dailyChallenge: (id = ':id') => `/coach/challenges/daily/${id}`,
+  dailyChallengeEdit: (id = ':id') => `/coach/challenges/daily/${id}/edit`,
   statistics: '/coach/statistics',
   messages: '/coach/messages',
   messageThread: (userId = ':userId') => `/coach/messages/${userId}`,

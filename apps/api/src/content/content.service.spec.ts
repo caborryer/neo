@@ -53,6 +53,14 @@ describe('ContentService (HU-33)', () => {
     expect(audit.record).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'CONTENT_UNPUBLISHED' }), tx);
   });
 
+  it('un PATCH parcial no cambia published ni audita despublicación', async () => {
+    const { service, tx, audit } = setup();
+    tx.content.findUnique.mockResolvedValue(row({ published: true }));
+    await service.update('c1', 'k1', { title: 'Nuevo título' } as any);
+    expect(tx.content.update.mock.calls[0][0].data).not.toHaveProperty('published');
+    expect(audit.record).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'CONTENT_UPDATED' }), tx);
+  });
+
   it('cambiar de artículo a video exige el enlace; con enlace limpia el cuerpo', async () => {
     const { service, tx } = setup();
     tx.content.findUnique.mockResolvedValue(row());
@@ -86,6 +94,12 @@ describe('ContentService (HU-33)', () => {
     const { service, prisma } = setup();
     await service.list(member, q({ published: 'false' }));
     expect(prisma.content.findMany.mock.calls[0][0].where).toEqual({ published: true });
+  });
+
+  it('lista lo más reciente primero', async () => {
+    const { service, prisma } = setup();
+    await service.list(member, q());
+    expect(prisma.content.findMany.mock.calls[0][0].orderBy).toEqual([{ createdAt: 'desc' }, { id: 'asc' }]);
   });
 
   it('la Coach ve todo y puede filtrar', async () => {

@@ -90,6 +90,13 @@ describe('MealLogsService · diario (HU-22)', () => {
     await expect(service.update(user, 'l1', { imageAssetId: null })).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('un PATCH parcial no toca la descripción (ni se vacía)', async () => {
+    const { service, prisma } = setup();
+    prisma.mealLog.findFirst.mockResolvedValue(row({ description: 'Avena con fruta' }));
+    await service.update(user, 'l1', { date: '2020-05-02' });
+    expect(prisma.mealLog.update.mock.calls[0][0].data.description).toBe('Avena con fruta');
+  });
+
   it('cambiar solo la fecha conserva la hora local anterior', async () => {
     const { service, prisma } = setup();
     prisma.mealLog.findFirst.mockResolvedValue(row({ consumedAt: new Date('2020-05-01T18:00:00Z') })); // 13:00 locales

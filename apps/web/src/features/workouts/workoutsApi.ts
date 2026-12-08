@@ -3,6 +3,7 @@ import type {
   ApiSuccess,
   AssignmentDetailDto,
   AssignmentDto,
+  SkippedAssignmentDto,
   FeedbackDto,
   SessionDto,
   SessionHistoryItem,
@@ -10,6 +11,7 @@ import type {
   WorkoutCategory,
   WorkoutDifficulty,
   WorkoutDto,
+  WorkoutPublicationStatus,
 } from '@neo/shared-types';
 import type { CreateFeedbackInput } from '@neo/validation';
 import { apiRequest } from '@/services/apiClient';
@@ -25,6 +27,9 @@ export interface WorkoutFormBody {
   equipment: string[];
   tips: string[];
   isPublished: boolean;
+  /** HU-35: publicación programada (fecha y hora en la zona de la Coach). null quita la programación. */
+  publishOn?: string | null;
+  publishTime?: string | null;
 }
 
 export interface ListWorkoutsParams {
@@ -32,13 +37,14 @@ export interface ListWorkoutsParams {
   limit: number;
   search?: string;
   published?: 'true' | 'false';
+  status?: WorkoutPublicationStatus;
   category?: WorkoutCategory;
   difficulty?: WorkoutDifficulty;
 }
 
 export interface AssignResult {
   created: AssignmentDto[];
-  skipped: { userId: string; reason: string }[];
+  skipped: SkippedAssignmentDto[];
 }
 
 export const workoutsApi = {
@@ -53,7 +59,7 @@ export const assignmentsApi = {
   list: (query: { from: string; to: string; userId?: string; status?: WorkoutAssignmentStatus }) =>
     apiRequest<ApiSuccess<AssignmentDto[]>>('/workout-assignments', { query }).then((r) => r.data),
   get: (id: string) => apiRequest<ApiSuccess<AssignmentDetailDto>>(`/workout-assignments/${id}`).then((r) => r.data),
-  create: (body: { workoutId: string; userIds: string[]; scheduledDate: string; scheduledTime?: string | null }) =>
+  create: (body: { workoutId: string; userIds: string[]; groupIds?: string[]; scheduledDate: string; scheduledTime?: string | null }) =>
     apiRequest<ApiSuccess<AssignResult>>('/coach/workout-assignments', { method: 'POST', body }).then((r) => r.data),
   update: (id: string, body: { scheduledDate?: string; scheduledTime?: string | null; status?: 'CANCELLED' }) =>
     apiRequest<ApiSuccess<AssignmentDto>>(`/coach/workout-assignments/${id}`, { method: 'PATCH', body }).then((r) => r.data),

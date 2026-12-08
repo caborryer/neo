@@ -7,6 +7,11 @@ import { ChallengeFormPage } from '@/features/challenges/ChallengeFormPage';
 import { CoachChallengeDetailPage } from '@/features/challenges/CoachChallengeDetailPage';
 import { UserChallengesPage } from '@/features/challenges/UserChallengesPage';
 import { UserChallengeDetailPage } from '@/features/challenges/UserChallengeDetailPage';
+import { DailyChallengeDetailPage } from '@/features/daily-challenges/DailyChallengeDetailPage';
+import { DailyChallengeHistoryPage } from '@/features/daily-challenges/DailyChallengeHistoryPage';
+import { CoachDailyChallengesPage } from '@/features/daily-challenges/CoachDailyChallengesPage';
+import { DailyChallengeFormPage } from '@/features/daily-challenges/DailyChallengeFormPage';
+import { CoachDailyChallengeDetailPage } from '@/features/daily-challenges/CoachDailyChallengeDetailPage';
 import { Navigate, createBrowserRouter, type RouteObject } from 'react-router-dom';
 import { UserLayout } from './layouts/UserLayout';
 import { CoachLayout } from './layouts/CoachLayout';
@@ -21,6 +26,9 @@ import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { UsersListPage } from '@/features/users/UsersListPage';
 import { CreateUserPage } from '@/features/users/CreateUserPage';
 import { UserDetailPage } from '@/features/users/UserDetailPage';
+import { GroupsListPage } from '@/features/groups/GroupsListPage';
+import { GroupFormPage } from '@/features/groups/GroupFormPage';
+import { GroupDetailPage } from '@/features/groups/GroupDetailPage';
 import { WorkoutsListPage } from '@/features/workouts/WorkoutsListPage';
 import { WorkoutFormPage } from '@/features/workouts/WorkoutFormPage';
 import { CoachCalendarPage } from '@/features/calendar/CoachCalendarPage';
@@ -63,6 +71,9 @@ const userChildren: RouteObject[] = [
   { path: rel(userRoutes.messages, '/app'), element: <UserMessagesPage /> },
   { path: rel(userRoutes.challenges, '/app'), element: <UserChallengesPage /> },
   { path: rel(userRoutes.challenge(), '/app'), element: <UserChallengeDetailPage /> },
+  // HU-36: retos diarios (la ruta estática del historial gana sobre :id).
+  { path: rel(userRoutes.dailyChallengesHistory, '/app'), element: <DailyChallengeHistoryPage /> },
+  { path: rel(userRoutes.dailyChallenge(), '/app'), element: <DailyChallengeDetailPage /> },
   { path: rel(userRoutes.content, '/app'), element: <UserContentPage /> },
   { path: rel(userRoutes.contentItem(), '/app'), element: <ContentDetailPage /> },
   { path: rel(userRoutes.profile, '/app'), element: <ProfilePage /> },
@@ -74,6 +85,11 @@ const coachChildren: RouteObject[] = [
   { path: rel(coachRoutes.dashboard, '/coach'), element: <CoachDashboardPage /> },
   { path: rel(coachRoutes.users, '/coach'), element: <UsersListPage /> },
   { path: rel(coachRoutes.usersCreate, '/coach'), element: <CreateUserPage /> },
+  // HU-34: grupos de usuarias (las rutas estáticas ganan sobre /coach/users/:id).
+  { path: rel(coachRoutes.groups, '/coach'), element: <GroupsListPage /> },
+  { path: rel(coachRoutes.groupsCreate, '/coach'), element: <GroupFormPage /> },
+  { path: rel(coachRoutes.group(), '/coach'), element: <GroupDetailPage /> },
+  { path: rel(coachRoutes.groupEdit(), '/coach'), element: <GroupFormPage /> },
   // HU-08: vista 360 (resumen, alertas, seguimientos, entrenamientos, planes, datos, acceso e historial).
   { path: rel(coachRoutes.user(), '/coach'), element: <UserDetailPage /> },
   { path: rel(coachRoutes.calendar, '/coach'), element: <CoachCalendarPage /> },
@@ -91,6 +107,11 @@ const coachChildren: RouteObject[] = [
   { path: rel(coachRoutes.contentEdit(), '/coach'), element: <ContentFormPage /> },
   { path: rel(coachRoutes.challenges, '/coach'), element: <CoachChallengesPage /> },
   { path: rel(coachRoutes.challengesCreate, '/coach'), element: <ChallengeFormPage /> },
+  // HU-36: retos diarios (las rutas estáticas /daily ganan sobre /coach/challenges/:id).
+  { path: rel(coachRoutes.dailyChallenges, '/coach'), element: <CoachDailyChallengesPage /> },
+  { path: rel(coachRoutes.dailyChallengesCreate, '/coach'), element: <DailyChallengeFormPage /> },
+  { path: rel(coachRoutes.dailyChallenge(), '/coach'), element: <CoachDailyChallengeDetailPage /> },
+  { path: rel(coachRoutes.dailyChallengeEdit(), '/coach'), element: <DailyChallengeFormPage /> },
   { path: rel(coachRoutes.challenge(), '/coach'), element: <CoachChallengeDetailPage /> },
   { path: rel(coachRoutes.challengeEdit(), '/coach'), element: <ChallengeFormPage /> },
   { path: rel(coachRoutes.statistics, '/coach'), element: <AdvancedStatsPage /> },

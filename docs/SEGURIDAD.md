@@ -46,3 +46,28 @@ Revisión del código de la API y la web (noviembre 2026). Alcance: inyección, 
 - **XSS:** el cuerpo se guarda como texto plano y React lo escapa; hay test que lo comprueba.
 - **Abuso:** límite de 20 envíos por minuto por cliente, 2000 caracteres por mensaje, un solo aviso por hilo mientras no se lea.
 - **Privacidad:** el contenido de los mensajes no se escribe en el log de auditoría ni en los logs de la aplicación.
+
+## Grupos de usuarias (HU-34)
+
+- **Control de acceso:** todos los endpoints de `/coach/groups` exigen rol Coach a nivel de controlador (una usuaria recibe 403) y las usuarias no tienen ninguna ruta ni dato de grupos. Un id de grupo inexistente responde 404 «Grupo no encontrado»; los ids se validan como UUID.
+- **Validación de ids:** al crear un grupo o reemplazar sus integrantes, cada `userId` debe existir y tener rol USER; si no, 400 «Alguna usuaria no es válida» sin cambios parciales (todo va en una transacción). Al asignar por grupo, los grupos inexistentes devuelven 404 y la elegibilidad de cada usuaria se valida igual que en una asignación individual.
+- **Límites:** máximo 100 integrantes por grupo, 20 grupos por asignación y 100 usuarias tras unir grupos y usuarias sueltas; textos acotados (nombre 80, objetivo 200, descripción 500).
+- **Integridad:** nombre único sin distinguir mayúsculas, con comprobación en el servicio, índice único sobre `lower(name)` y conversión de P2002 a 409.
+- **Auditoría sin PII:** `GROUP_CREATED`, `GROUP_UPDATED`, `GROUP_MEMBERS_UPDATED` y `GROUP_DELETED` registran solo ids, nombres de campos y conteos (nunca nombres ni correos de integrantes); `WORKOUT_ASSIGNED` agrega `groupIds` cuando se asignó por grupo.
+- **Privacidad:** borrar un grupo no borra asignaciones; las usuarias no ven a qué grupos pertenecen ni quiénes los integran.
+
+## Retos diarios (HU-36)
+
+- **Control de acceso:** los endpoints `/coach/daily-challenges` exigen rol Coach y los `/daily-challenges` exigen rol Usuaria, a nivel de controlador. Una usuaria solo opera sobre sus propias participaciones: nunca envía el id de la participación, el servidor la busca por `userId` de la sesión y `challengeId`, así que no hay acceso horizontal (IDOR). Un reto inexistente o sin publicar responde 404 «Reto no encontrado».
+- **Reto sin publicar:** la usuaria no puede empezarlo (404). Si ya tiene una participación en curso o terminada, puede seguir viéndolo y continuarlo; ver sus imágenes sigue permitido solo mientras la participación está en curso.
+- **No se confía en el frontend para la disponibilidad de días:** `currentDay` se calcula en el servidor con la fecha local de la usuaria (`startedOn` y su zona horaria); marcar o desmarcar un día posterior responde 400 «Este día aún no está disponible» aunque la web lo intente. El progreso, el porcentaje y el paso a COMPLETED también salen solo del servidor.
+- **Concurrencia e idempotencia:** marcar un día usa `createMany` con `skipDuplicates`; cada marca bloquea la fila de la participación (`SELECT … FOR UPDATE`) dentro de la transacción y el paso `IN_PROGRESS → COMPLETED` es un `updateMany` condicionado al estado, así la notificación de reto completado se envía una sola vez aunque lleguen solicitudes simultáneas. El índice único parcial `DailyChallengeEnrollment_one_active_key` impide dos participaciones EN CURSO del mismo reto (P2002 → 409).
+- **Imágenes (excepción de lectura):** además de las del dueño y la Coach, una usuaria puede leer un `MediaAsset` si es la portada o la imagen de un día de un reto diario **publicado** (o de uno que ella tiene en curso). Se resuelve con una consulta por índice en `MediaService.open()`; cualquier otro archivo sigue respondiendo 404. Al guardar, la portada y las imágenes de día deben ser imágenes subidas por la propia Coach.
+- **Integridad:** la cantidad de días no cambia ni se borra el reto cuando hay participaciones (400 / 409); `ON DELETE RESTRICT` lo refuerza en la base de datos.
+- **Auditoría sin PII:** `DAILY_CHALLENGE_CREATED`, `_UPDATED`, `_PUBLISHED`, `_UNPUBLISHED`, `_DELETED`, `_JOINED`, `_ABANDONED` y `_COMPLETED` registran solo ids y conteos.
+
+## Videos de YouTube
+
+- **Detección de incrustación bloqueada:** el reproductor (`youtube-nocookie.com`) informa errores por `postMessage`. Neo solo acepta mensajes con `event.origin` igual a `https://www.youtube-nocookie.com` **y** `event.source` igual a la ventana de su propio iframe; todo lo demás (otro origen, datos que no son JSON, eventos distintos de `onError`) se ignora.
+- **Sin scripts externos:** no se carga `iframe_api`; la CSP no cambia (`script-src 'self'`, `frame-src https://www.youtube-nocookie.com`).
+- **Enlaces a YouTube:** el botón «Ver en YouTube» abre en otra pestaña con `rel="noopener noreferrer"`, y el ID se codifica con `encodeURIComponent`.

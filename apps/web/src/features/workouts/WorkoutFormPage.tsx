@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import type { WorkoutCategory, WorkoutDifficulty, WorkoutDto } from '@neo/shared-types';
 import { createWorkoutSchema, extractYouTubeId } from '@neo/validation';
+import { useSession } from '@/features/auth/SessionProvider';
+import { zonedParts } from '@/utils/calendar';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
@@ -14,6 +16,7 @@ import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { ApiError } from '@/services/apiClient';
 import { coachRoutes } from '@/app/routes';
 import { zodFormResolver } from '@/utils/zodFormResolver';
+import type { Resolver } from 'react-hook-form';
 import { CATEGORY_LABEL, DIFFICULTY_LABEL, options } from './labels';
 import { workoutsApi, type WorkoutFormBody } from './workoutsApi';
 import { YouTubePlayer } from './YouTubePlayer';
@@ -27,8 +30,19 @@ interface FormValues {
   video: string;
   equipment: string;
   tips: string;
-  isPublished: boolean;
+  /** HU-35: borrador, publicar ahora o programar. */
+  availability: Availability;
+  publishOn: string;
+  publishTime: string;
 }
+
+type Availability = 'DRAFT' | 'NOW' | 'SCHEDULED';
+
+const AVAILABILITY_OPTIONS: { value: Availability; title: string; description: string }[] = [
+  { value: 'DRAFT', title: 'Borrador', description: 'solo tú la ves y no se puede asignar' },
+  { value: 'NOW', title: 'Publicar ahora', description: 'disponible para asignar de inmediato' },
+  { value: 'SCHEDULED', title: 'Programar publicación', description: 'se publica sola en la fecha y hora que elijas' },
+];
 
 const lines = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean);
 
@@ -41,7 +55,9 @@ const toSchemaInput = (v: FormValues) => ({
   video: v.video,
   equipment: lines(v.equipment),
   tips: lines(v.tips),
-  isPublished: v.isPublished,
+  isPublished: v.availability === 'NOW',
+  publishOn: v.availability === 'SCHEDULED' ? v.publishOn || null : null,
+  publishTime: v.availability === 'SCHEDULED' ? v.publishTime || null : null,
 });
 
 const toBody = (v: FormValues): WorkoutFormBody => ({
@@ -53,24 +69,58 @@ const toBody = (v: FormValues): WorkoutFormBody => ({
   video: v.video.trim(),
   equipment: lines(v.equipment),
   tips: lines(v.tips),
-  isPublished: v.isPublished,
+  isPublished: v.availability === 'NOW',
+  publishOn: v.availability === 'SCHEDULED' ? v.publishOn : null,
+  publishTime: v.availability === 'SCHEDULED' ? v.publishTime : null,
 });
 
-const fromWorkout = (w: WorkoutDto): FormValues => ({
-  title: w.title,
-  description: w.description ?? '',
-  durationMinutes: String(w.durationMinutes),
-  difficulty: w.difficulty,
-  category: w.category,
-  video: `https://youtu.be/${w.videoId}`,
-  equipment: w.equipment.join('\n'),
-  tips: w.tips.join('\n'),
-  isPublished: w.isPublished,
-});
+const fromWorkout = (w: WorkoutDto, timeZone: string): FormValues => {
+  const scheduled = w.publicationStatus === 'SCHEDULED' && w.publishAt ? zonedParts(new Date(w.publishAt), timeZone) : null;
+  return {
+    title: w.title,
+    description: w.description ?? '',
+    durationMinutes: String(w.durationMinutes),
+    difficulty: w.difficulty,
+    category: w.category,
+    video: `https://youtu.be/${w.videoId}`,
+    equipment: w.equipment.join('\n'),
+    tips: w.tips.join('\n'),
+    availability: w.publicationStatus === 'PUBLISHED' ? 'NOW' : scheduled ? 'SCHEDULED' : 'DRAFT',
+    publishOn: scheduled?.date ?? '',
+    publishTime: scheduled?.time ?? '',
+  };
+};
 
-const EMPTY: FormValues = { title: '', description: '', durationMinutes: '', difficulty: '', category: '', video: '', equipment: '', tips: '', isPublished: false };
+const EMPTY: FormValues = {
+  title: '', description: '', durationMinutes: '', difficulty: '', category: '', video: '', equipment: '', tips: '',
+  availability: 'DRAFT', publishOn: '', publishTime: '',
+};
 
-function WorkoutForm({ workout }: { workout?: WorkoutDto }) {
+/**
+ * Valida con el esquema compartido y agrega las reglas de la programación (HU-35) que dependen de la
+ * zona horaria de la Coach: ambos campos obligatorios y la fecha/hora debe ser futura en esa zona.
+ */
+function workoutResolver(timeZone: string): Resolver<FormValues> {
+  const base = zodFormResolver<FormValues>(createWorkoutSchema, toSchemaInput);
+  return async (values, context, options) => {
+    const result = await base(values, context, options);
+    if (values.availability !== 'SCHEDULED') return result;
+    const extra: Record<string, { type: string; message: string }> = {};
+    if (!values.publishOn) extra.publishOn = { type: 'required', message: 'Indica la fecha de publicación' };
+    if (!values.publishTime) extra.publishTime = { type: 'required', message: 'Indica la hora de publicación' };
+    if (values.publishOn && values.publishTime) {
+      const now = zonedParts(new Date(), timeZone);
+      // Misma regla que el servidor: la hora elegida debe ser posterior a este minuto.
+      if (`${values.publishOn}T${values.publishTime}` <= `${now.date}T${now.time}`) {
+        extra.publishOn = { type: 'future', message: 'La fecha de publicación debe ser futura' };
+      }
+    }
+    if (Object.keys(extra).length === 0) return result;
+    return { values: {}, errors: { ...result.errors, ...extra } } as typeof result;
+  };
+}
+
+function WorkoutForm({ workout, timeZone }: { workout?: WorkoutDto; timeZone: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
@@ -81,9 +131,11 @@ function WorkoutForm({ workout }: { workout?: WorkoutDto }) {
     setError,
     formState: { errors },
   } = useForm<FormValues>({
-    defaultValues: workout ? fromWorkout(workout) : EMPTY,
-    resolver: zodFormResolver<FormValues>(createWorkoutSchema, toSchemaInput),
+    defaultValues: workout ? fromWorkout(workout, timeZone) : EMPTY,
+    resolver: workoutResolver(timeZone),
   });
+  const availability = watch('availability');
+  const today = zonedParts(new Date(), timeZone).date;
 
   const videoId = extractYouTubeId(watch('video') ?? '');
 
@@ -96,7 +148,8 @@ function WorkoutForm({ workout }: { workout?: WorkoutDto }) {
     onError: (err) => {
       if (err instanceof ApiError && err.details.length) {
         for (const d of err.details) setError(d.field as keyof FormValues, { message: d.message });
-      } else setFormError('No pudimos guardar la clase. Intenta de nuevo.');
+      } else if (err instanceof ApiError && err.statusCode === 400) setFormError(err.message);
+      else setFormError('No pudimos guardar la clase. Intenta de nuevo.');
     },
   });
 
@@ -142,7 +195,7 @@ function WorkoutForm({ workout }: { workout?: WorkoutDto }) {
           error={errors.video?.message}
           {...register('video')}
         />
-        {videoId && <YouTubePlayer videoId={videoId} title="Vista previa del video" />}
+        {videoId && <YouTubePlayer videoId={videoId} title="Vista previa del video" variant="preview" />}
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <label htmlFor="wf-equipment" className="text-sm font-medium">
@@ -167,12 +220,29 @@ function WorkoutForm({ workout }: { workout?: WorkoutDto }) {
             )}
           </div>
         </div>
-        <label className="flex min-h-11 items-center gap-3 text-sm">
-          <input type="checkbox" className="size-5 accent-[var(--color-neo-primary)]" {...register('isPublished')} />
-          <span>
-            <strong>Publicada</strong> — solo las clases publicadas se pueden asignar
-          </span>
-        </label>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium">Disponibilidad</legend>
+          {AVAILABILITY_OPTIONS.map((o) => (
+            <label key={o.value} className="flex min-h-11 items-center gap-3 text-sm">
+              <input type="radio" value={o.value} className="size-5 accent-[var(--color-neo-primary)]" {...register('availability')} />
+              <span>
+                <strong>{o.title}</strong> — {o.description}
+              </span>
+            </label>
+          ))}
+          {availability === 'SCHEDULED' && (
+            <div className="grid gap-4 pl-8 sm:grid-cols-2">
+              <AppInput label="Fecha de publicación" type="date" min={today} error={errors.publishOn?.message} {...register('publishOn')} />
+              <AppInput
+                label="Hora de publicación"
+                type="time"
+                hint={`Hora de ${timeZone}`}
+                error={errors.publishTime?.message}
+                {...register('publishTime')}
+              />
+            </div>
+          )}
+        </fieldset>
         <div className="flex justify-end gap-2">
           <Link to={coachRoutes.workouts}>
             <AppButton variant="secondary">Cancelar</AppButton>
@@ -188,6 +258,7 @@ function WorkoutForm({ workout }: { workout?: WorkoutDto }) {
 
 export function WorkoutFormPage() {
   const { id } = useParams();
+  const { user } = useSession();
   const { data, isPending, error, refetch } = useQuery({
     queryKey: ['workout', id],
     queryFn: () => workoutsApi.get(id!),
@@ -200,8 +271,13 @@ export function WorkoutFormPage() {
         <ArrowLeft className="size-4" aria-hidden="true" /> Entrenamientos
       </Link>
       <h1>{id ? 'Editar clase' : 'Crear clase'}</h1>
-      {!id ? (
-        <WorkoutForm />
+      {!user ? (
+        // Sin la zona horaria de la Coach no se puede programar ni mostrar la hora: se espera a la sesión.
+        <AppCard>
+          <SkeletonLoader lines={6} />
+        </AppCard>
+      ) : !id ? (
+        <WorkoutForm timeZone={user.timezone} />
       ) : isPending ? (
         <AppCard>
           <SkeletonLoader lines={6} />
@@ -213,7 +289,7 @@ export function WorkoutFormPage() {
           <ErrorState message="No pudimos cargar la clase." onRetry={() => void refetch()} />
         )
       ) : (
-        <WorkoutForm key={data.updatedAt} workout={data} />
+        <WorkoutForm key={data.updatedAt} workout={data} timeZone={user.timezone} />
       )}
     </div>
   );

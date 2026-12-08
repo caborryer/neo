@@ -6,3 +6,5 @@ export * from './nutrition';
 export * from './stats';
 export * from './content';
 export * from './messages';
+export * from './groups';
+export * from './daily-challenges';

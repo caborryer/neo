@@ -1,17 +1,29 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { NotificationType, Prisma, UserRole, UserStatus, WorkoutAssignmentStatus } from '@prisma/client';
-import type { AssignmentDetailDto, AssignmentDto } from '@neo/shared-types';
+import type { AssignmentDetailDto, AssignmentDto, SkippedAssignmentDto } from '@neo/shared-types';
 import type { CreateAssignmentInput, ListAssignmentsQuery, UpdateAssignmentInput } from '@neo/validation';
 import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { formatDateOnly, parseDateOnly, todayIn } from '../common/dates';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
 import { PrismaService } from '../database/prisma.service';
+import { isWorkoutPublished } from '../workouts/workout-publication';
 import { assignmentInclude, toAssignmentDetailDto, toAssignmentDto } from '../workouts/workout.mapper';
 
-export interface SkippedAssignment {
-  userId: string;
-  reason: string;
+/** Contrato compartido con la web; `name` solo existe si la usuaria existe. */
+export type SkippedAssignment = SkippedAssignmentDto;
+
+const MAX_USERS_PER_ASSIGNMENT = 100;
+
+/** "12/12/2026 06:00" en la zona de la Coach. */
+function formatPublishAt(instant: Date, timeZone: string): string {
+  const fmt = (tz: string) =>
+    new Intl.DateTimeFormat('es-CO', { timeZone: tz, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(instant);
+  try {
+    return fmt(timeZone).replace(',', '');
+  } catch {
+    return fmt('UTC').replace(',', '');
+  }
 }
 
 @Injectable()
@@ -25,16 +37,28 @@ export class AssignmentsService {
   /**
    * HU-10: asigna una clase publicada a una o varias usuarias. Cada usuaria se valida por separado
    * y las que no aplican se devuelven en `skipped` con el motivo, sin frenar al resto.
+   * HU-34: también se puede asignar a grupos; se expanden a sus integrantes en este momento (fan-out)
+   * y se unen sin repetir a las usuarias indicadas. Quien se una al grupo después no recibe esta asignación.
    */
   async create(actorId: string, input: CreateAssignmentInput): Promise<{ created: AssignmentDto[]; skipped: SkippedAssignment[] }> {
     const workout = await this.prisma.workout.findUnique({ where: { id: input.workoutId } });
     if (!workout) throw new NotFoundException('Clase no encontrada');
-    if (!workout.isPublished) throw new BadRequestException('Publica la clase antes de asignarla');
+    // HU-35: una clase programada cuya fecha ya llegó cuenta como publicada.
+    if (!isWorkoutPublished(workout)) {
+      if (workout.publishAt) {
+        const actor = await this.prisma.user.findUnique({ where: { id: actorId }, select: { timezone: true } });
+        throw new BadRequestException(
+          `Esta clase se publicará el ${formatPublishAt(workout.publishAt, actor?.timezone ?? 'UTC')}; podrás asignarla desde entonces`,
+        );
+      }
+      throw new BadRequestException('Publica la clase antes de asignarla');
+    }
 
-    const userIds = [...new Set(input.userIds)];
+    const groupIds = [...new Set(input.groupIds ?? [])];
+    const userIds = await this.resolveUserIds(input.userIds ?? [], groupIds);
     const users = await this.prisma.user.findMany({
       where: { id: { in: userIds }, role: UserRole.USER },
-      select: { id: true, status: true, timezone: true },
+      select: { id: true, firstName: true, lastName: true, status: true, timezone: true },
     });
     const byId = new Map(users.map((u) => [u.id, u]));
     const date = parseDateOnly(input.scheduledDate);
@@ -49,10 +73,12 @@ export class AssignmentsService {
     const eligible: string[] = [];
     for (const userId of userIds) {
       const user = byId.get(userId);
-      if (!user) skipped.push({ userId, reason: 'Usuaria no encontrada' });
-      else if (user.status !== UserStatus.ACTIVE) skipped.push({ userId, reason: 'La usuaria no tiene el acceso activo' });
-      else if (input.scheduledDate < todayIn(user.timezone)) skipped.push({ userId, reason: 'La fecha ya pasó en su zona horaria' });
-      else if (alreadyAssigned.has(userId)) skipped.push({ userId, reason: 'Ya tiene esta clase en esa fecha' });
+      const name = user ? `${user.firstName} ${user.lastName}` : undefined;
+      const skip = (reason: string) => skipped.push(name ? { userId, reason, name } : { userId, reason });
+      if (!user) skip('Usuaria no encontrada');
+      else if (user.status !== UserStatus.ACTIVE) skip('La usuaria no tiene el acceso activo');
+      else if (input.scheduledDate < todayIn(user.timezone)) skip('La fecha ya pasó en su zona horaria');
+      else if (alreadyAssigned.has(userId)) skip('Ya tiene esta clase en esa fecha');
       else eligible.push(userId);
     }
     if (eligible.length === 0) return { created: [], skipped };
@@ -78,7 +104,7 @@ export class AssignmentsService {
           action: 'WORKOUT_ASSIGNED',
           resource: 'Workout',
           resourceId: workout.id,
-          metadata: { userIds: eligible, scheduledDate: input.scheduledDate },
+          metadata: { userIds: eligible, scheduledDate: input.scheduledDate, ...(groupIds.length > 0 ? { groupIds } : {}) },
         },
         tx,
       );
@@ -95,6 +121,22 @@ export class AssignmentsService {
       return created;
     });
     return { created: rows.map(toAssignmentDto), skipped };
+  }
+
+  /** Une las usuarias indicadas con las integrantes actuales de los grupos, sin repetir (HU-34). */
+  private async resolveUserIds(userIds: string[], groupIds: string[]): Promise<string[]> {
+    const union = new Set(userIds);
+    if (groupIds.length > 0) {
+      const groups = await this.prisma.userGroup.findMany({
+        where: { id: { in: groupIds } },
+        select: { id: true, members: { select: { userId: true } } },
+      });
+      if (groups.length !== groupIds.length) throw new NotFoundException('Grupo no encontrado');
+      for (const group of groups) for (const m of group.members) union.add(m.userId);
+      if (union.size === 0) throw new BadRequestException('Los grupos seleccionados no tienen integrantes');
+    }
+    if (union.size > MAX_USERS_PER_ASSIGNMENT) throw new BadRequestException('Máximo 100 usuarias por asignación');
+    return [...union];
   }
 
   /** Reprogramar o cancelar. Solo asignaciones aún programadas; una completada no se toca. */

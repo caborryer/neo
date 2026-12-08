@@ -174,7 +174,15 @@ const lineList = (max: number, itemMax: number) =>
     .array(z.string().trim().min(1).max(itemMax, `Máximo ${itemMax} caracteres por ítem`))
     .max(max, `Máximo ${max} ítems`);
 
-export const workoutBaseSchema = z.object({
+export const dateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida (AAAA-MM-DD)').refine((v) => {
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+}, 'Fecha inválida');
+
+export const timeOnlySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida (HH:mm)');
+
+/** Campos de la clase sin valores por defecto: así editar (parcial) no pisa lo que no se envió. */
+const workoutFields = {
   title: z.string({ error: 'El título es obligatorio' }).trim().min(1, 'El título es obligatorio').max(120, 'Máximo 120 caracteres'),
   description: z.string().trim().max(2000, 'Máximo 2000 caracteres').nullish(),
   durationMinutes: z
@@ -185,37 +193,63 @@ export const workoutBaseSchema = z.object({
   difficulty: z.nativeEnum(WorkoutDifficulty, { error: 'Selecciona un nivel' }),
   category: z.nativeEnum(WorkoutCategory, { error: 'Selecciona una categoría' }),
   video: youtubeVideoSchema,
-  videoVisibility: z.nativeEnum(VideoVisibility).default(VideoVisibility.UNLISTED),
-  equipment: lineList(20, 80).default([]),
-  tips: lineList(20, 200).default([]),
-  isPublished: z.boolean().default(false),
-});
-export const createWorkoutSchema = workoutBaseSchema;
+  videoVisibility: z.nativeEnum(VideoVisibility),
+  equipment: lineList(20, 80),
+  tips: lineList(20, 200),
+  isPublished: z.boolean(),
+  // HU-35: publicación programada. Fecha y hora van juntas, en la zona horaria de la Coach.
+  publishOn: dateOnlySchema.nullish(),
+  publishTime: timeOnlySchema.nullish(),
+};
+
+/** HU-35: reglas de la disponibilidad. En edición solo aplican a lo que venga en el cuerpo. */
+function refineWorkoutPublication(v: { isPublished?: boolean; publishOn?: string | null; publishTime?: string | null }, ctx: z.RefinementCtx) {
+  const hasDate = v.publishOn != null;
+  const hasTime = v.publishTime != null;
+  if (hasDate !== hasTime) {
+    ctx.addIssue({ code: 'custom', path: [hasDate ? 'publishTime' : 'publishOn'], message: 'Indica fecha y hora de publicación' });
+  }
+  if (hasDate && v.isPublished === true) {
+    ctx.addIssue({ code: 'custom', path: ['isPublished'], message: 'Una clase programada no puede estar publicada ya' });
+  }
+}
+
+export const createWorkoutSchema = z
+  .object({
+    ...workoutFields,
+    videoVisibility: workoutFields.videoVisibility.default(VideoVisibility.UNLISTED),
+    equipment: workoutFields.equipment.default([]),
+    tips: workoutFields.tips.default([]),
+    isPublished: workoutFields.isPublished.default(false),
+  })
+  .superRefine(refineWorkoutPublication);
 export type CreateWorkoutInput = z.output<typeof createWorkoutSchema>;
 
-export const updateWorkoutSchema = workoutBaseSchema.partial().strict();
+export const updateWorkoutSchema = z.object(workoutFields).partial().strict().superRefine(refineWorkoutPublication);
 export type UpdateWorkoutInput = z.output<typeof updateWorkoutSchema>;
 
 export const listWorkoutsQuerySchema = paginationQuerySchema.extend({
   published: z.enum(['true', 'false']).optional(),
+  /** HU-35: estado de publicación (efectivo). Tiene prioridad sobre `published`. */
+  status: z.enum(['PUBLISHED', 'SCHEDULED', 'DRAFT']).optional(),
   category: z.nativeEnum(WorkoutCategory).optional(),
   difficulty: z.nativeEnum(WorkoutDifficulty).optional(),
 });
 export type ListWorkoutsQuery = z.output<typeof listWorkoutsQuerySchema>;
 
-export const dateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida (AAAA-MM-DD)').refine((v) => {
-  const d = new Date(`${v}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
-}, 'Fecha inválida');
-
-export const timeOnlySchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida (HH:mm)');
-
-export const createAssignmentSchema = z.object({
-  workoutId: z.string().uuid('Clase inválida'),
-  userIds: z.array(z.string().uuid()).min(1, 'Selecciona al menos una usuaria').max(100, 'Máximo 100 usuarias por asignación'),
-  scheduledDate: dateOnlySchema,
-  scheduledTime: timeOnlySchema.nullish(),
-});
+/** HU-10 y HU-34: se asigna a usuarias sueltas, a grupos (fan-out a sus integrantes) o a ambos. */
+export const createAssignmentSchema = z
+  .object({
+    workoutId: z.string().uuid('Clase inválida'),
+    userIds: z.array(z.string().uuid()).max(100, 'Máximo 100 usuarias por asignación').default([]),
+    groupIds: z.array(z.string().uuid('Grupo inválido')).max(20, 'Máximo 20 grupos por asignación').default([]),
+    scheduledDate: dateOnlySchema,
+    scheduledTime: timeOnlySchema.nullish(),
+  })
+  .refine((v) => v.userIds.length > 0 || v.groupIds.length > 0, {
+    path: ['userIds'],
+    message: 'Selecciona al menos una usuaria o un grupo',
+  });
 export type CreateAssignmentInput = z.output<typeof createAssignmentSchema>;
 
 /** Reprogramar (fecha/hora) o cancelar. No se puede mezclar con otros estados. */
@@ -381,7 +415,11 @@ export const createMealLogSchema = mealLogBaseSchema.refine((v) => v.description
 });
 export type CreateMealLogInput = z.output<typeof createMealLogSchema>;
 
-export const updateMealLogSchema = mealLogBaseSchema.partial().strict();
+/** Sin default en `description`: un PATCH parcial no debe vaciarla (el default solo aplica al crear). */
+export const updateMealLogSchema = mealLogBaseSchema
+  .extend({ description: z.string().trim().max(1000, 'Máximo 1000 caracteres') })
+  .partial()
+  .strict();
 export type UpdateMealLogInput = z.output<typeof updateMealLogSchema>;
 
 const rangeDays = (from: string, to: string) => (new Date(`${to}T00:00:00Z`).getTime() - new Date(`${from}T00:00:00Z`).getTime()) / 86_400_000;
@@ -506,7 +544,8 @@ export const createContentSchema = contentBaseSchema.superRefine((v, ctx) => {
 });
 export type CreateContentInput = z.output<typeof createContentSchema>;
 
-export const updateContentSchema = contentBaseSchema.partial().strict();
+/** Sin default en `published`: un PATCH parcial no debe despublicar (el default solo aplica al crear). */
+export const updateContentSchema = contentBaseSchema.extend({ published: z.boolean() }).partial().strict();
 export type UpdateContentInput = z.output<typeof updateContentSchema>;
 
 export const listContentQuerySchema = paginationQuerySchema.extend({
@@ -534,7 +573,8 @@ export const createChallengeSchema = challengeBaseSchema.refine((v) => v.endDate
 });
 export type CreateChallengeInput = z.output<typeof createChallengeSchema>;
 
-export const updateChallengeSchema = challengeBaseSchema.partial().strict();
+/** Sin default en `published`: un PATCH parcial no debe despublicar (el default solo aplica al crear). */
+export const updateChallengeSchema = challengeBaseSchema.extend({ published: z.boolean() }).partial().strict();
 export type UpdateChallengeInput = z.output<typeof updateChallengeSchema>;
 
 export const listChallengesQuerySchema = paginationQuerySchema.extend({
@@ -563,3 +603,99 @@ export const listConversationsQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
 });
 export type ListConversationsQuery = z.output<typeof listConversationsQuerySchema>;
+
+// ─── Fase 9: grupos de usuarias (HU-34) ─────────────────────────────────
+
+export const GROUP_MAX_MEMBERS = 100;
+
+const groupBaseSchema = z.object({
+  name: z.string({ error: 'El nombre es obligatorio' }).trim().min(1, 'El nombre es obligatorio').min(2, 'Mínimo 2 caracteres').max(80, 'Máximo 80 caracteres'),
+  objective: z.string({ error: 'El objetivo es obligatorio' }).trim().min(1, 'El objetivo es obligatorio').min(2, 'Mínimo 2 caracteres').max(200, 'Máximo 200 caracteres'),
+  description: z.preprocess(emptyToNull, z.string().trim().max(500, 'Máximo 500 caracteres').nullish()),
+});
+
+/** Ids de usuarias sin repetir (máximo 100 por grupo). */
+const groupUserIdsSchema = z
+  .array(z.string().uuid('Usuaria inválida'))
+  .max(GROUP_MAX_MEMBERS, `Máximo ${GROUP_MAX_MEMBERS} integrantes por grupo`)
+  .transform((ids) => [...new Set(ids)]);
+
+export const createGroupSchema = groupBaseSchema.extend({
+  userIds: groupUserIdsSchema.default([]),
+});
+export type CreateGroupInput = z.output<typeof createGroupSchema>;
+
+export const updateGroupSchema = groupBaseSchema
+  .partial()
+  .strict()
+  .refine((v) => Object.keys(v).length > 0, 'No hay cambios que guardar');
+export type UpdateGroupInput = z.output<typeof updateGroupSchema>;
+
+/** Reemplaza el conjunto de integrantes; una lista vacía deja el grupo sin integrantes. */
+export const setGroupMembersSchema = z.object({ userIds: groupUserIdsSchema });
+export type SetGroupMembersInput = z.output<typeof setGroupMembersSchema>;
+
+export const listGroupsQuerySchema = paginationQuerySchema;
+export type ListGroupsQuery = z.output<typeof listGroupsQuerySchema>;
+
+// ─── Fase 11: retos diarios de N días (HU-36) ───────────────────────────
+
+export const DAILY_CHALLENGE_MAX_DAYS = 60;
+
+const optionalUuid = (message: string) => z.preprocess(emptyToNull, z.string().uuid(message).nullish());
+
+export const dailyChallengeDaySchema = z.object({
+  dayNumber: z.number({ error: 'El número de día es obligatorio' }).int('Debe ser un número entero').min(1, 'Mínimo 1').max(DAILY_CHALLENGE_MAX_DAYS, `Máximo ${DAILY_CHALLENGE_MAX_DAYS}`),
+  name: z.string({ error: 'El nombre es obligatorio' }).trim().min(1, 'El nombre es obligatorio').max(120, 'Máximo 120 caracteres'),
+  description: z.string({ error: 'La descripción es obligatoria' }).trim().min(1, 'La descripción es obligatoria').max(1000, 'Máximo 1000 caracteres'),
+  instructions: z.string({ error: 'Las instrucciones son obligatorias' }).trim().min(1, 'Las instrucciones son obligatorias').max(2000, 'Máximo 2000 caracteres'),
+  durationSeconds: z
+    .number({ error: 'La duración es obligatoria' })
+    .int('Debe ser un número entero')
+    .min(5, 'Mínimo 5 segundos')
+    .max(3600, 'Máximo 3600 segundos'),
+  durationNote: z.preprocess(emptyToNull, z.string().trim().max(60, 'Máximo 60 caracteres').nullish()),
+  imageAssetId: optionalUuid('Imagen inválida'),
+});
+export type DailyChallengeDayInput = z.output<typeof dailyChallengeDaySchema>;
+
+/** Los días deben ser 1..N, sin repetir y sin saltos (el orden en el arreglo no importa). */
+export function dailyDaysIssue(days: Array<{ dayNumber: number }>): string | null {
+  const numbers = days.map((d) => d.dayNumber).sort((a, b) => a - b);
+  if (new Set(numbers).size !== numbers.length) return 'Hay días repetidos';
+  if (numbers.some((n, i) => n !== i + 1)) return 'Los días deben ser consecutivos y empezar en 1';
+  return null;
+}
+
+const dailyDaysSchema = z
+  .array(dailyChallengeDaySchema, { error: 'Agrega al menos un día' })
+  .min(1, 'Agrega al menos un día')
+  .max(DAILY_CHALLENGE_MAX_DAYS, `Máximo ${DAILY_CHALLENGE_MAX_DAYS} días`)
+  .superRefine((days, ctx) => {
+    const issue = dailyDaysIssue(days);
+    if (issue) ctx.addIssue({ code: 'custom', message: issue });
+  });
+
+const dailyChallengeBaseSchema = z.object({
+  name: z.string({ error: 'El nombre es obligatorio' }).trim().min(1, 'El nombre es obligatorio').min(2, 'Mínimo 2 caracteres').max(120, 'Máximo 120 caracteres'),
+  description: z.preprocess(emptyToNull, z.string().trim().max(2000, 'Máximo 2000 caracteres').nullish()),
+  coverAssetId: optionalUuid('Imagen inválida'),
+  published: z.boolean().default(false),
+  days: dailyDaysSchema,
+});
+
+export const createDailyChallengeSchema = dailyChallengeBaseSchema;
+export type CreateDailyChallengeInput = z.output<typeof createDailyChallengeSchema>;
+
+/** Sin defaults: un PATCH parcial no debe despublicar (el default de `published` solo aplica al crear). */
+export const updateDailyChallengeSchema = dailyChallengeBaseSchema.extend({ published: z.boolean() }).partial().strict();
+export type UpdateDailyChallengeInput = z.output<typeof updateDailyChallengeSchema>;
+
+export const listDailyChallengesQuerySchema = paginationQuerySchema.extend({
+  published: z.enum(['true', 'false']).optional(),
+});
+export type ListDailyChallengesQuery = z.output<typeof listDailyChallengesQuerySchema>;
+
+export const dailyChallengeDayParamSchema = z.object({
+  dayNumber: z.coerce.number().int().min(1).max(DAILY_CHALLENGE_MAX_DAYS),
+});

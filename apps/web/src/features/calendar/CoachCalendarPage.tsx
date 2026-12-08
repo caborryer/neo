@@ -68,7 +68,7 @@ export function CoachCalendarPage() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1>Calendario</h1>
+        <h1>Asignar entrenamientos</h1>
         <div className="flex flex-wrap items-center gap-2">
           <select
             aria-label="Filtrar por usuaria"

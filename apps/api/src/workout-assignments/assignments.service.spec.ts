@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { AssignmentsService } from './assignments.service';
 
 const FUTURE = '2099-01-15';
-const wRow = { id: 'w1', title: 'Full Body', description: null, durationMinutes: 55, difficulty: 'INTERMEDIATE', category: 'FULL_BODY', videoProvider: 'YOUTUBE', videoId: 'dQw4w9WgXcQ', videoVisibility: 'UNLISTED', equipment: [], tips: [], isPublished: true, createdAt: new Date(), updatedAt: new Date() };
+const wRow = { id: 'w1', title: 'Full Body', description: null, durationMinutes: 55, difficulty: 'INTERMEDIATE', category: 'FULL_BODY', videoProvider: 'YOUTUBE', videoId: 'dQw4w9WgXcQ', videoVisibility: 'UNLISTED', equipment: [], tips: [], isPublished: true, publishAt: null, createdAt: new Date(), updatedAt: new Date() };
 const aRow = (over: object = {}) => ({ id: 'a1', scheduledDate: new Date(`${FUTURE}T00:00:00Z`), scheduledTime: null, status: 'SCHEDULED', workout: wRow, user: { id: 'u1', firstName: 'Ana', lastName: 'Ruiz' }, sessions: [], ...over });
 
 function setup() {
@@ -11,7 +11,8 @@ function setup() {
   };
   const prisma: any = {
     workout: { findUnique: jest.fn().mockResolvedValue(wRow) },
-    user: { findMany: jest.fn() },
+    user: { findMany: jest.fn(), findUnique: jest.fn().mockResolvedValue({ timezone: 'America/Bogota' }) },
+    userGroup: { findMany: jest.fn().mockResolvedValue([]) },
     workoutAssignment: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
     $transaction: jest.fn(async (fn: any) => fn(tx)),
   };
@@ -20,7 +21,7 @@ function setup() {
   return { service: new AssignmentsService(prisma, audit, notifications), prisma, tx, audit, notifications };
 }
 const input = (over: object = {}) => ({ workoutId: 'w1', userIds: ['u1'], scheduledDate: FUTURE, ...over }) as any;
-const u = (id: string, over: object = {}) => ({ id, status: 'ACTIVE', timezone: 'America/Bogota', ...over });
+const u = (id: string, over: object = {}) => ({ id, firstName: `N${id}`, lastName: 'Ruiz', status: 'ACTIVE', timezone: 'America/Bogota', ...over });
 
 describe('AssignmentsService.create (HU-10)', () => {
   it('asigna a varias usuarias y deja una auditoría', async () => {
@@ -32,10 +33,41 @@ describe('AssignmentsService.create (HU-10)', () => {
     expect(audit.record).toHaveBeenCalledTimes(1);
   });
 
+  it('omitidas incluyen el nombre cuando la usuaria existe (y no cuando no existe)', async () => {
+    const { service, prisma } = setup();
+    prisma.user.findMany.mockResolvedValue([u('susp', { status: 'SUSPENDED', firstName: 'Sara', lastName: 'Gil' })]);
+    const res = await service.create('c1', input({ userIds: ['susp', 'ghost'] }));
+    expect(res.skipped).toEqual([
+      { userId: 'susp', reason: 'La usuaria no tiene el acceso activo', name: 'Sara Gil' },
+      { userId: 'ghost', reason: 'Usuaria no encontrada' },
+    ]);
+    expect(prisma.user.findMany.mock.calls[0][0].select).toMatchObject({ firstName: true, lastName: true });
+  });
+
   it('no asigna clases en borrador', async () => {
     const { service, prisma } = setup();
     prisma.workout.findUnique.mockResolvedValue({ ...wRow, isPublished: false });
     await expect(service.create('c1', input())).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  describe('publicación programada (HU-35)', () => {
+    afterEach(() => jest.useRealTimers());
+
+    it('bloquea mientras está programada, con la fecha en la zona de la Coach', async () => {
+      const { service, prisma } = setup();
+      jest.useFakeTimers({ now: new Date('2026-12-07T12:00:00Z'), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] });
+      prisma.workout.findUnique.mockResolvedValue({ ...wRow, isPublished: false, publishAt: new Date('2026-12-12T11:00:00Z') });
+      await expect(service.create('c1', input())).rejects.toThrow('Esta clase se publicará el 12/12/2026 06:00; podrás asignarla desde entonces');
+    });
+
+    it('permite asignar cuando publishAt ya pasó', async () => {
+      const { service, prisma } = setup();
+      jest.useFakeTimers({ now: new Date('2026-12-12T11:00:01Z'), doNotFake: ['nextTick', 'setImmediate', 'setTimeout'] });
+      prisma.workout.findUnique.mockResolvedValue({ ...wRow, isPublished: false, publishAt: new Date('2026-12-12T11:00:00Z') });
+      prisma.user.findMany.mockResolvedValue([u('u1')]);
+      const res = await service.create('c1', input());
+      expect(res.created).toHaveLength(1);
+    });
   });
 
   it('clase inexistente → 404', async () => {
@@ -70,6 +102,77 @@ describe('AssignmentsService.create (HU-10)', () => {
     prisma.user.findMany.mockResolvedValue([]);
     await service.create('c1', input());
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('AssignmentsService.create por grupos (HU-34)', () => {
+  const group = (id: string, members: string[]) => ({ id, members: members.map((userId) => ({ userId })) });
+
+  it('une integrantes de los grupos con las usuarias sueltas sin repetir', async () => {
+    const { service, prisma, tx } = setup();
+    prisma.userGroup.findMany.mockResolvedValue([group('g1', ['u1', 'u2']), group('g2', ['u2', 'u3'])]);
+    prisma.user.findMany.mockImplementation(async ({ where }: any) => where.id.in.map((id: string) => u(id)));
+    const res = await service.create('c1', input({ userIds: ['u3', 'u4'], groupIds: ['g1', 'g2', 'g1'] }));
+    expect(prisma.userGroup.findMany.mock.calls[0][0].where).toEqual({ id: { in: ['g1', 'g2'] } });
+    expect(prisma.user.findMany.mock.calls[0][0].where.id.in.sort()).toEqual(['u1', 'u2', 'u3', 'u4']);
+    expect(res.created).toHaveLength(4);
+    expect(tx.workoutAssignment.create).toHaveBeenCalledTimes(4);
+  });
+
+  it('solo grupos: asigna a sus integrantes aplicando las mismas reglas de elegibilidad', async () => {
+    const { service, prisma } = setup();
+    prisma.userGroup.findMany.mockResolvedValue([group('g1', ['ok', 'susp'])]);
+    prisma.user.findMany.mockResolvedValue([u('ok'), u('susp', { status: 'SUSPENDED', firstName: 'Sara', lastName: 'Gil' })]);
+    const res = await service.create('c1', input({ userIds: [], groupIds: ['g1'] }));
+    expect(res.created.map((c) => c.user.id)).toEqual(['ok']);
+    expect(res.skipped).toEqual([{ userId: 'susp', reason: 'La usuaria no tiene el acceso activo', name: 'Sara Gil' }]);
+  });
+
+  it('grupo inexistente → 404 sin crear nada', async () => {
+    const { service, prisma } = setup();
+    prisma.userGroup.findMany.mockResolvedValue([group('g1', ['u1'])]);
+    await expect(service.create('c1', input({ groupIds: ['g1', 'fantasma'] }))).rejects.toThrow(new NotFoundException('Grupo no encontrado'));
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('grupos sin integrantes y sin usuarias sueltas → 400', async () => {
+    const { service, prisma } = setup();
+    prisma.userGroup.findMany.mockResolvedValue([group('g1', [])]);
+    await expect(service.create('c1', input({ userIds: [], groupIds: ['g1'] }))).rejects.toThrow(
+      new BadRequestException('Los grupos seleccionados no tienen integrantes'),
+    );
+  });
+
+  it('grupo vacío pero con usuarias sueltas sí asigna a las sueltas', async () => {
+    const { service, prisma } = setup();
+    prisma.userGroup.findMany.mockResolvedValue([group('g1', [])]);
+    prisma.user.findMany.mockResolvedValue([u('u1')]);
+    const res = await service.create('c1', input({ userIds: ['u1'], groupIds: ['g1'] }));
+    expect(res.created).toHaveLength(1);
+  });
+
+  it('más de 100 usuarias en la unión → 400', async () => {
+    const { service, prisma } = setup();
+    const many = Array.from({ length: 101 }, (_, i) => `m${i}`);
+    prisma.userGroup.findMany.mockResolvedValue([group('g1', many.slice(0, 60)), group('g2', many.slice(40))]);
+    await expect(service.create('c1', input({ userIds: [], groupIds: ['g1', 'g2'] }))).rejects.toThrow(
+      new BadRequestException('Máximo 100 usuarias por asignación'),
+    );
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it('la auditoría incluye groupIds solo cuando se asignó por grupo', async () => {
+    const { service, prisma, audit } = setup();
+    prisma.userGroup.findMany.mockResolvedValue([group('g1', ['u1'])]);
+    prisma.user.findMany.mockResolvedValue([u('u1')]);
+    await service.create('c1', input({ userIds: [], groupIds: ['g1'] }));
+    expect(audit.record.mock.calls[0][0].metadata).toEqual({ userIds: ['u1'], scheduledDate: FUTURE, groupIds: ['g1'] });
+
+    audit.record.mockClear();
+    await service.create('c1', input({ userIds: ['u1'] }));
+    expect(audit.record.mock.calls[0][0].metadata).toEqual({ userIds: ['u1'], scheduledDate: FUTURE });
+    expect(prisma.userGroup.findMany).toHaveBeenCalledTimes(1);
   });
 });
 

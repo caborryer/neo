@@ -1,4 +1,4 @@
-import { addMonths, buildMonthGrid, dayLabel, fromDateKey, monthRange, toDateKey } from './calendar';
+import { addMonths, buildMonthGrid, dayLabel, fromDateKey, monthRange, toDateKey, zonedParts } from './calendar';
 
 describe('calendar utils', () => {
   it('la cuadrícula empieza en lunes y termina en domingo, con semanas completas', () => {
@@ -25,5 +25,12 @@ describe('calendar utils', () => {
   });
   it('dayLabel en español', () => {
     expect(dayLabel('2026-11-18')).toMatch(/^Miércoles/);
+  });
+});
+
+describe('zonedParts', () => {
+  it('convierte un instante a fecha y hora de la zona (HU-35)', () => {
+    expect(zonedParts(new Date('2026-12-12T11:00:00Z'), 'America/Bogota')).toEqual({ date: '2026-12-12', time: '06:00' });
+    expect(zonedParts(new Date('2026-12-12T03:30:00Z'), 'America/Bogota')).toEqual({ date: '2026-12-11', time: '22:30' });
   });
 });

@@ -48,6 +48,14 @@ describe('ChallengesService · Coach (HU-29)', () => {
     expect(sent[0]).toMatchObject({ userId: 'u1', type: 'CHALLENGE_PUBLISHED', data: { challengeId: 'ch1' } });
   });
 
+  it('un PATCH parcial no cambia isActive ni audita despublicación', async () => {
+    const { service, tx, audit } = setup();
+    tx.challenge.findUnique.mockResolvedValue({ ...challenge({ isActive: true }), _count: { participants: 0 } });
+    await service.update(coach, 'ch1', { name: 'Otro nombre' } as any);
+    expect(tx.challenge.update.mock.calls.at(-1)[0].data).not.toHaveProperty('isActive');
+    expect(audit.record).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'CHALLENGE_UPDATED' }), tx);
+  });
+
   it('publicar un reto existente audita y avisa; volver a guardarlo ya publicado no avisa de nuevo', async () => {
     const { service, tx, audit, notifications } = setup();
     tx.challenge.findUnique.mockResolvedValue({ ...challenge({ isActive: false }), _count: { participants: 0 } });

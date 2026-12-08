@@ -5,16 +5,26 @@ import { AppButton } from '@/components/ui/AppButton';
 import { AppInput } from '@/components/ui/AppInput';
 import { AppSelect } from '@/components/ui/AppSelect';
 import { Modal } from '@/components/ui/Modal';
+import { groupsApi } from '@/features/groups/groupsApi';
 import { usersApi } from '@/features/users/usersApi';
 import { assignmentsApi, workoutsApi, type AssignResult } from '@/features/workouts/workoutsApi';
 import { ApiError } from '@/services/apiClient';
 import { todayKey } from '@/utils/calendar';
 
-/** HU-10: asignar una clase publicada a una o varias usuarias activas en una fecha (hora opcional). */
-export function AssignModal({ defaultDate, defaultUserId, onClose }: { defaultDate: string; defaultUserId?: string; onClose: () => void }) {
+interface AssignModalProps {
+  defaultDate: string;
+  defaultUserId?: string;
+  /** HU-34: grupo preseleccionado (p. ej. al asignar desde el detalle del grupo). */
+  defaultGroupId?: string;
+  onClose: () => void;
+}
+
+/** HU-10 y HU-34: asignar una clase publicada a usuarias activas y/o a grupos en una fecha (hora opcional). */
+export function AssignModal({ defaultDate, defaultUserId, defaultGroupId, onClose }: AssignModalProps) {
   const queryClient = useQueryClient();
   const [workoutId, setWorkoutId] = useState('');
   const [selected, setSelected] = useState<string[]>(defaultUserId ? [defaultUserId] : []);
+  const [selectedGroups, setSelectedGroups] = useState<string[]>(defaultGroupId ? [defaultGroupId] : []);
   const [date, setDate] = useState(defaultDate < todayKey() ? todayKey() : defaultDate);
   const [time, setTime] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -26,8 +36,10 @@ export function AssignModal({ defaultDate, defaultUserId, onClose }: { defaultDa
     queryFn: () => usersApi.list({ page: 1, limit: 100, status: UserStatus.ACTIVE, sortBy: 'firstName', sortOrder: 'asc' }),
   });
 
+  const groups = useQuery({ queryKey: ['groups', 'options'], queryFn: () => groupsApi.list({ page: 1, limit: 100 }) });
+
   const assign = useMutation({
-    mutationFn: () => assignmentsApi.create({ workoutId, userIds: selected, scheduledDate: date, scheduledTime: time || null }),
+    mutationFn: () => assignmentsApi.create({ workoutId, userIds: selected, groupIds: selectedGroups, scheduledDate: date, scheduledTime: time || null }),
     onSuccess: async (r) => {
       await queryClient.invalidateQueries({ queryKey: ['assignments'] });
       if (r.skipped.length === 0) onClose();
@@ -41,8 +53,11 @@ export function AssignModal({ defaultDate, defaultUserId, onClose }: { defaultDa
     return u ? `${u.firstName} ${u.lastName}` : 'Usuaria';
   };
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const toggleGroup = (id: string) => setSelectedGroups((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const hasTarget = selected.length > 0 || selectedGroups.length > 0;
   const noWorkouts = workouts.isSuccess && workouts.data.data.length === 0;
   const noUsers = users.isSuccess && users.data.data.length === 0;
+  const hasGroups = groups.isSuccess && groups.data.data.length > 0;
   const pastDate = date < todayKey();
 
   return (
@@ -57,7 +72,7 @@ export function AssignModal({ defaultDate, defaultUserId, onClose }: { defaultDa
             <ul className="mt-1 list-disc pl-5 text-sm text-neo-muted">
               {result.skipped.map((s) => (
                 <li key={s.userId}>
-                  {nameOf(s.userId)}: {s.reason}
+                  {s.name ?? nameOf(s.userId)}: {s.reason}
                 </li>
               ))}
             </ul>
@@ -72,7 +87,7 @@ export function AssignModal({ defaultDate, defaultUserId, onClose }: { defaultDa
           onSubmit={(e) => {
             e.preventDefault();
             setError(null);
-            if (!workoutId || selected.length === 0 || pastDate) return;
+            if (!workoutId || !hasTarget || pastDate) return;
             assign.mutate();
           }}
         >
@@ -85,6 +100,22 @@ export function AssignModal({ defaultDate, defaultUserId, onClose }: { defaultDa
               onChange={(e) => setWorkoutId(e.target.value)}
               options={[{ value: '', label: 'Selecciona una clase…' }, ...(workouts.data?.data.map((w) => ({ value: w.id, label: `${w.title} (${w.durationMinutes} min)` })) ?? [])]}
             />
+          )}
+          {hasGroups && (
+            <fieldset className="flex flex-col gap-1">
+              <legend className="text-sm font-medium">Grupos</legend>
+              <div className="max-h-48 overflow-y-auto rounded-neo-input border border-neo-border p-1">
+                {groups.data.data.map((g) => (
+                  <label key={g.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded px-2 text-sm hover:bg-neo-neutral">
+                    <input type="checkbox" className="size-5 accent-[var(--color-neo-primary)]" checked={selectedGroups.includes(g.id)} onChange={() => toggleGroup(g.id)} />
+                    {g.name} ({g.memberCount} integrante{g.memberCount === 1 ? '' : 's'})
+                  </label>
+                ))}
+              </div>
+              <span className="text-xs text-neo-muted">
+                Se asigna a las integrantes actuales de cada grupo. {selectedGroups.length} seleccionado{selectedGroups.length === 1 ? '' : 's'}
+              </span>
+            </fieldset>
           )}
           <fieldset className="flex flex-col gap-1">
             <legend className="text-sm font-medium">Usuarias</legend>
@@ -115,7 +146,7 @@ export function AssignModal({ defaultDate, defaultUserId, onClose }: { defaultDa
             <AppButton variant="secondary" onClick={onClose}>
               Cancelar
             </AppButton>
-            <AppButton type="submit" disabled={!workoutId || selected.length === 0 || !date || pastDate} loading={assign.isPending}>
+            <AppButton type="submit" disabled={!workoutId || !hasTarget || !date || pastDate} loading={assign.isPending}>
               Asignar
             </AppButton>
           </div>

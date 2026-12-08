@@ -105,6 +105,16 @@ describe('ContentFormPage (HU-33)', () => {
     expect(await screen.findByText('Ingresa un enlace o ID de YouTube válido')).toBeInTheDocument();
   });
 
+  it('al crear, "Publicado" viene marcado; al editar refleja el valor del contenido', async () => {
+    mockApi(coach, (c) => (c.path === `/content/${C_ID}` ? json({ data: content({ published: false }) }) : undefined));
+    const { unmount } = renderWithProviders(<ContentFormPage />);
+    expect(await screen.findByRole('checkbox', { name: /Publicado/ })).toBeChecked();
+    unmount();
+    renderWithProviders(<p />, { route: `/coach/content/${C_ID}/edit`, routes: <Route path="/coach/content/:id/edit" element={<ContentFormPage />} /> });
+    await screen.findByDisplayValue('Hidratación');
+    expect(screen.getByRole('checkbox', { name: /Publicado/ })).not.toBeChecked();
+  });
+
   it('crea un artículo enviando solo lo que corresponde al tipo', async () => {
     const calls = mockApi(coach, (c) => (c.method === 'POST' ? json({ data: content() }, 201) : undefined));
     renderWithProviders(<ContentFormPage />);
@@ -119,14 +129,14 @@ describe('ContentFormPage (HU-33)', () => {
       return p!;
     });
     expect(post.path).toBe('/coach/content');
-    expect(post.body).toEqual({ title: 'Hidratación', description: null, category: 'TIPS', type: 'ARTICLE', body: 'Toma agua', video: null, thumbnailAssetId: null, published: false });
+    expect(post.body).toEqual({ title: 'Hidratación', description: null, category: 'TIPS', type: 'ARTICLE', body: 'Toma agua', video: null, thumbnailAssetId: null, published: true });
   });
 
   it('al editar un video precarga el enlace y muestra la vista previa', async () => {
     mockApi(coach, (c) => (c.path === `/content/${C_ID}` ? json({ data: content({ type: 'VIDEO', category: 'VIDEOS', body: null, videoId: 'dQw4w9WgXcQ' }) }) : undefined));
     renderWithProviders(<p />, { route: `/coach/content/${C_ID}/edit`, routes: <Route path="/coach/content/:id/edit" element={<ContentFormPage />} /> });
     expect(await screen.findByLabelText(/Video de YouTube/)).toHaveValue('https://youtu.be/dQw4w9WgXcQ');
-    expect(screen.getByTitle('Vista previa del video')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    expect(screen.getByTitle('Vista previa del video')).toHaveAttribute('src', expect.stringMatching(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?enablejsapi=1/));
   });
 });
 
@@ -149,7 +159,7 @@ describe('Contenido para la usuaria', () => {
     vi.restoreAllMocks();
     mockApi(member, (c) => (c.path === `/content/${C_ID}` ? json({ data: content({ published: true, type: 'VIDEO', body: null, videoId: 'dQw4w9WgXcQ' }) }) : undefined));
     renderWithProviders(<p />, { route: `/app/content/${C_ID}`, routes });
-    expect(await screen.findByTitle('Hidratación')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    expect(await screen.findByTitle('Hidratación')).toHaveAttribute('src', expect.stringMatching(/^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ\?enablejsapi=1/));
   });
 
   it('un contenido que no es suyo o no está publicado muestra "no encontrado"', async () => {
@@ -250,7 +260,9 @@ describe('Retos de la usuaria (HU-30)', () => {
             challenge({ my: { status: 'IN_PROGRESS', progress: 4, joinedAt: '2026-09-02T00:00:00Z' } }),
             challenge({ id: 'h2', name: 'Leg Week', phase: 'UPCOMING', goal: 5 }),
           ])
-        : undefined,
+        : c.path === '/daily-challenges' // HU-36: la sección de retos diarios convive con la lista existente
+          ? page([])
+          : undefined,
     );
     renderWithProviders(<UserChallengesPage />);
     expect(await screen.findByText('4 / 12')).toBeInTheDocument();

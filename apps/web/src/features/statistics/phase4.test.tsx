@@ -127,7 +127,7 @@ describe('inicio de la usuaria (HU-16)', () => {
   });
 
   it('saluda, muestra el avance semanal, la alimentación y las notificaciones nuevas', async () => {
-    mockApi(member, (c) => (c.path === '/dashboard' ? json({ data: home() }) : undefined));
+    mockApi(member, (c) => (c.path === '/dashboard' ? json({ data: home() }) : c.path === '/content' ? page([]) : undefined));
     renderWithProviders(<UserDashboardPage />, { route: '/app/dashboard' });
     expect(await screen.findByRole('heading', { name: 'Hola, Ana' })).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Meta semanal de entrenamientos' })).toHaveAttribute('aria-valuenow', '2');
@@ -138,12 +138,38 @@ describe('inicio de la usuaria (HU-16)', () => {
   });
 
   it('sin plan invita a llevar el diario y no muestra notificaciones si no hay', async () => {
-    mockApi(member, (c) => (c.path === '/dashboard' ? json({ data: home({ nutrition: { planName: null, plannedMealsToday: 0, loggedToday: 0 }, unreadNotifications: 0, weekly: { completed: 3, goal: 3 }, todayDone: true }) }) : undefined));
+    mockApi(member, (c) => (c.path === '/dashboard' ? json({ data: home({ nutrition: { planName: null, plannedMealsToday: 0, loggedToday: 0 }, unreadNotifications: 0, weekly: { completed: 3, goal: 3 }, todayDone: true }) }) : c.path === '/content' ? page([]) : undefined));
     renderWithProviders(<UserDashboardPage />, { route: '/app/dashboard' });
     expect(await screen.findByText('Aún no tienes un plan de alimentación')).toBeInTheDocument();
     expect(screen.queryByText(/notificaci/)).not.toBeInTheDocument();
     expect(screen.getByText(/Meta de la semana cumplida/)).toBeInTheDocument();
     expect(screen.getByText('Hoy ya entrenaste')).toBeInTheDocument();
+  });
+
+  it('muestra las novedades publicadas de la Coach con enlace al detalle y "Ver todo"', async () => {
+    const item = (id: string, title: string) => ({ id, title, description: null, category: 'TIPS', type: 'ARTICLE', body: 'x', videoId: null, thumbnailUrl: null, thumbnailAssetId: null, published: true, createdAt: '2026-11-10T12:00:00Z', updatedAt: '2026-11-10T12:00:00Z' });
+    const calls = mockApi(member, (c) => (c.path === '/dashboard' ? json({ data: home() }) : c.path === '/content' ? page([item('c1', 'Hidratación'), item('c2', 'Snacks')]) : undefined));
+    renderWithProviders(<UserDashboardPage />, { route: '/app/dashboard' });
+    const section = (await screen.findByRole('heading', { name: 'Novedades de tu Coach' })).closest('section')!;
+    expect(await within(section).findByRole('link', { name: /Hidratación/ })).toHaveAttribute('href', '/app/content/c1');
+    expect(within(section).getByRole('link', { name: /Snacks/ })).toHaveAttribute('href', '/app/content/c2');
+    expect(within(section).getByRole('link', { name: 'Ver todo' })).toHaveAttribute('href', '/app/content');
+    const req = calls.find((c) => c.path === '/content')!;
+    expect(req.query.get('page')).toBe('1');
+    expect(req.query.get('limit')).toBe('3');
+  });
+
+  it('sin contenido publicado muestra el estado vacío', async () => {
+    mockApi(member, (c) => (c.path === '/dashboard' ? json({ data: home() }) : c.path === '/content' ? page([]) : undefined));
+    renderWithProviders(<UserDashboardPage />, { route: '/app/dashboard' });
+    expect(await screen.findByText('Tu Coach aún no ha publicado contenido. Cuando lo haga, lo verás aquí.')).toBeInTheDocument();
+  });
+
+  it('si fallan las novedades el resto del inicio sigue visible', async () => {
+    mockApi(member, (c) => (c.path === '/dashboard' ? json({ data: home() }) : c.path === '/content' ? json({ statusCode: 500, message: 'x', error: 'e' }, 500) : undefined));
+    renderWithProviders(<UserDashboardPage />, { route: '/app/dashboard' });
+    expect(await screen.findByText(/No pudimos cargar las novedades/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hola, Ana' })).toBeInTheDocument();
   });
 });
 

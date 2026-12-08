@@ -23,3 +23,9 @@ ALTER TABLE "NutritionPlanAssignment" ADD CONSTRAINT "NutritionPlanAssignment_no
 ALTER TABLE "WorkoutFeedback" ADD CONSTRAINT "WorkoutFeedback_rating_check" CHECK ("feelingRating" BETWEEN 1 AND 5);
 ALTER TABLE "WorkoutFeedback" ADD CONSTRAINT "WorkoutFeedback_pct_check" CHECK ("completionPercentage" IS NULL OR "completionPercentage" BETWEEN 1 AND 99);
 ALTER TABLE "WorkoutSession" ADD CONSTRAINT "WorkoutSession_pct_check" CHECK ("completionPercentage" IS NULL OR "completionPercentage" BETWEEN 0 AND 100);
+
+-- HU-34: el nombre de un grupo es único sin distinguir mayúsculas.
+CREATE UNIQUE INDEX "UserGroup_name_lower_key" ON "UserGroup" (lower("name"));
+
+-- HU-36: una sola participación EN CURSO por usuaria y reto diario (el historial de intentos se conserva).
+CREATE UNIQUE INDEX "DailyChallengeEnrollment_one_active_key" ON "DailyChallengeEnrollment"("userId","challengeId") WHERE "status" = 'IN_PROGRESS';

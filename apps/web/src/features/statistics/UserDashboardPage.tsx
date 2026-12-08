@@ -9,7 +9,53 @@ import { ProgressBar } from '@/components/ui/ProgressBar';
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { userRoutes } from '@/app/routes';
 import { AssignmentCard } from '@/features/calendar/AssignmentCard';
+import { contentApi } from '@/features/content/contentApi';
+import { ContentThumb } from '@/features/content/ContentThumb';
+import { CONTENT_CATEGORY_LABEL, CONTENT_TYPE_LABEL } from '@/features/content/labels';
 import { statsApi } from './statsApi';
+
+const NEWS_LIMIT = 3;
+
+/** Novedades de contenido publicadas por la Coach (las más recientes). No bloquea el resto del inicio si falla. */
+function ContentNews() {
+  const { data, isPending, isError } = useQuery({
+    queryKey: ['content', 'user', 'home'],
+    queryFn: () => contentApi.list({ page: 1, limit: NEWS_LIMIT }),
+  });
+
+  return (
+    <section aria-labelledby="content-news">
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 id="content-news" className="text-base font-semibold">Novedades de tu Coach</h2>
+        <Link to={userRoutes.content} className="text-sm font-medium text-neo-primary-dark hover:underline">Ver todo</Link>
+      </div>
+      {isPending ? (
+        <AppCard><SkeletonLoader lines={3} /></AppCard>
+      ) : isError ? (
+        <p role="alert" className="text-sm text-neo-muted">No pudimos cargar las novedades. Puedes verlas en Contenido.</p>
+      ) : data.data.length === 0 ? (
+        <EmptyState title="Aún no hay novedades" description="Tu Coach aún no ha publicado contenido. Cuando lo haga, lo verás aquí." />
+      ) : (
+        <ul className="grid gap-4 md:grid-cols-3">
+          {data.data.slice(0, NEWS_LIMIT).map((c) => (
+            <li key={c.id}>
+              <Link to={userRoutes.contentItem(c.id)} className="block h-full overflow-hidden rounded-neo-card border border-neo-border bg-neo-surface shadow-neo-card hover:border-neo-primary">
+                <ContentThumb item={c} />
+                <div className="flex flex-col gap-1 p-3">
+                  <div className="flex items-center gap-2">
+                    <AppBadge tone="info">{CONTENT_CATEGORY_LABEL[c.category]}</AppBadge>
+                    <span className="text-xs text-neo-muted">{CONTENT_TYPE_LABEL[c.type]}</span>
+                  </div>
+                  <h3 className="text-sm font-semibold">{c.title}</h3>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 /** HU-16 · U01: inicio de la usuaria: avance semanal, próximo entrenamiento y estado de su alimentación. */
 export function UserDashboardPage() {
@@ -80,13 +126,11 @@ export function UserDashboardPage() {
         )}
       </AppCard>
 
-      <AppCard title="Para ti">
-        <p className="mb-2 text-sm text-neo-muted">Recetas, tips y videos de tu Coach.</p>
-        <div className="flex flex-wrap gap-4 text-sm">
-          <Link to={userRoutes.content} className="font-medium text-neo-primary-dark hover:underline">Ver contenido</Link>
-          <Link to={userRoutes.challenges} className="font-medium text-neo-primary-dark hover:underline">Ver retos</Link>
-        </div>
-      </AppCard>
+      <ContentNews />
+
+      <p className="text-sm">
+        <Link to={userRoutes.challenges} className="font-medium text-neo-primary-dark hover:underline">Ver retos</Link>
+      </p>
     </div>
   );
 }

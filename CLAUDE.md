@@ -9,7 +9,7 @@ Neo (antes HerFit) es una plataforma web de entrenamiento, nutrición y acompañ
 - La especificación manda. Si algo no está ahí, **no lo inventes**: pregunta antes de implementarlo.
 - Si el código y la especificación se contradicen, gana la especificación; avisa de la contradicción.
 - Antes de cada tarea, lee las secciones relevantes de la especificación y cita su número en tu respuesta (por ejemplo "§7.7, §4.3").
-- El backlog con historias de usuario está en `docs/BACKLOG.md` (HU-01 a HU-33). Trabaja una historia a la vez y nómbrala en los commits (`feat(HU-05): ...`).
+- El backlog con historias de usuario está en `docs/BACKLOG.md` (HU-01 a HU-36). Trabaja una historia a la vez y nómbrala en los commits (`feat(HU-05): ...`).
 - No construyas funcionalidades fuera del MVP (Retos, Estadísticas avanzadas, Mensajería, Web Push, Contenido, PWA) salvo que se pida explícitamente.
 
 ## Stack (no cambiar ni añadir alternativas sin permiso)
@@ -61,9 +61,11 @@ Monorepo `neo/` con `apps/web`, `apps/api` (+ `prisma/`), `packages/shared-types
 ## Suposiciones vigentes (pendientes de confirmar con la Coach; §17)
 
 - Cuentas: invitación por correo con enlace temporal (reutiliza el flujo de restablecer contraseña).
-- Entrenamientos: asignación individual; una sesión por asignación en el MVP.
+- Entrenamientos: asignación individual (una fila por usuaria); asignar a un grupo (HU-34) expande a las integrantes de ese momento y crea asignaciones individuales, y las integrantes nuevas no heredan asignaciones pasadas; una sesión por asignación en el MVP.
+- Publicación de clases (HU-35): `Workout.publishAt` guarda el instante (UTC) de la publicación programada y se evalúa al leer, sin cron: está publicada si `isPublished` o `publishAt <= ahora`. Usa siempre los helpers de `apps/api/src/workouts/workout-publication.ts`, nunca `isPublished` directo; el DTO expone `isPublished` efectivo, `publishAt` y `publicationStatus`.
 - Nutrición: planes de 7 días (lunes a domingo) con vigencia.
 - Comunicación: solo comentarios contextuales; sin mensajería privada.
+- Retos diarios (HU-36): programas de N días (1 a 60) independientes de los retos por fechas. El «día 1» es la fecha local en que la usuaria empieza; cada día calendario habilita uno más (`currentDay`, siempre calculado en el backend con su zona horaria), puede ponerse al día con días anteriores y no puede adelantarse. Cada intento es una `DailyChallengeEnrollment` nueva (una sola EN CURSO por usuaria y reto, índice único parcial). Al completar los N días la participación pasa a COMPLETED y se notifica una sola vez. Con participaciones no se puede cambiar la cantidad de días ni borrar el reto (solo despublicar).
 - En caso de cambiar alguna, actualiza este archivo y `docs/BACKLOG.md` en el mismo commit.
 
 ## Cómo trabajar

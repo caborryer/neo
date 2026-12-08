@@ -1,11 +1,13 @@
 import type { Workout } from '@prisma/client';
 import type { AssignmentDetailDto, AssignmentDto, SessionDto, WorkoutDto } from '@neo/shared-types';
 import { formatDateOnly } from '../common/dates';
+import { isWorkoutPublished, workoutPublicationStatus } from './workout-publication';
 
 const asStringList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 
 /** Los enums de Prisma y de shared-types comparten valores string. */
-export function toWorkoutDto(w: Workout): WorkoutDto {
+/** `isPublished` del DTO es el valor efectivo (HU-35); `now` se inyecta solo en pruebas. */
+export function toWorkoutDto(w: Workout, now: Date = new Date()): WorkoutDto {
   return {
     id: w.id,
     title: w.title,
@@ -17,7 +19,9 @@ export function toWorkoutDto(w: Workout): WorkoutDto {
     videoVisibility: w.videoVisibility as WorkoutDto['videoVisibility'],
     equipment: asStringList(w.equipment),
     tips: asStringList(w.tips),
-    isPublished: w.isPublished,
+    isPublished: isWorkoutPublished(w, now),
+    publishAt: w.publishAt ? w.publishAt.toISOString() : null,
+    publicationStatus: workoutPublicationStatus(w, now),
     createdAt: w.createdAt.toISOString(),
     updatedAt: w.updatedAt.toISOString(),
   };

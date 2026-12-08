@@ -15,6 +15,7 @@ import { userRoutes } from '@/app/routes';
 import { zodFormResolver } from '@/utils/zodFormResolver';
 import { cn } from '@/utils/cn';
 import { assignmentsApi, sessionsApi } from './workoutsApi';
+import { FEELING_LABELS, FEELING_PARTS, FEELING_VALUES } from './feedbackLabels';
 
 interface FormValues {
   completed: string;
@@ -66,6 +67,7 @@ export function FeedbackPage() {
     handleSubmit,
     watch,
     setError,
+    setValue,
     formState: { errors },
   } = useForm<FormValues>({
     defaultValues: { completed: '', completionPercentage: '', notCompletedReason: '', feelingRating: '', feelingDescription: '', ateBeforeWorkout: '', preWorkoutMeal: '' },
@@ -74,6 +76,7 @@ export function FeedbackPage() {
   const completed = watch('completed');
   const ate = watch('ateBeforeWorkout');
   const rating = Number(watch('feelingRating') || 0);
+  const percentage = watch('completionPercentage');
 
   const send = useMutation({
     mutationFn: (v: FormValues) => sessionsApi.feedback(a!.session!.id, toSchemaInput(v) as CreateFeedbackInput),
@@ -155,16 +158,55 @@ export function FeedbackPage() {
           </fieldset>
 
           {completed === FeedbackCompletion.PARTIAL && (
-            <AppInput
-              label="¿Qué porcentaje completaste?"
-              type="number"
-              min={1}
-              max={99}
-              inputMode="numeric"
-              hint="Entre 1 y 99."
-              error={errors.completionPercentage?.message}
-              {...register('completionPercentage')}
-            />
+            <div className="flex flex-col gap-2 rounded-neo-input border border-neo-primary bg-neo-pink-light/40 p-3">
+              <label htmlFor="fb-percentage" className="text-sm font-medium text-neo-dark">
+                ¿Qué porcentaje de la sesión completaste?
+              </label>
+              <div
+                className={cn(
+                  'flex min-h-11 items-center rounded-neo-input border bg-neo-surface focus-within:outline focus-within:outline-2 focus-within:outline-neo-green',
+                  errors.completionPercentage ? 'border-red-600' : 'border-neo-border',
+                )}
+              >
+                <input
+                  id="fb-percentage"
+                  type="number"
+                  min={1}
+                  max={99}
+                  step={1}
+                  inputMode="numeric"
+                  aria-invalid={errors.completionPercentage ? true : undefined}
+                  aria-describedby={errors.completionPercentage ? 'fb-percentage-error' : 'fb-percentage-hint'}
+                  className="min-h-11 min-w-0 flex-1 rounded-neo-input bg-transparent px-3 text-sm text-neo-dark focus:outline-none"
+                  {...register('completionPercentage')}
+                />
+                <span aria-hidden="true" className="pr-3 text-sm font-medium text-neo-muted">
+                  %
+                </span>
+              </div>
+              <div className="flex gap-2">
+                {[25, 50, 75].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={percentage === String(n)}
+                    onClick={() => setValue('completionPercentage', String(n), { shouldValidate: true, shouldDirty: true })}
+                    className="min-h-11 flex-1 rounded-neo-button border border-neo-border bg-neo-surface text-sm font-medium aria-pressed:border-neo-primary aria-pressed:bg-neo-pink-light aria-pressed:text-neo-primary-dark focus-visible:outline focus-visible:outline-2 focus-visible:outline-neo-green"
+                  >
+                    {n} %
+                  </button>
+                ))}
+              </div>
+              {errors.completionPercentage?.message ? (
+                <p id="fb-percentage-error" role="alert" className="text-xs text-red-700">
+                  {errors.completionPercentage.message}
+                </p>
+              ) : (
+                <p id="fb-percentage-hint" className="text-xs text-neo-muted">
+                  Escribe un valor entre 1 y 99 o elige uno rápido.
+                </p>
+              )}
+            </div>
           )}
           {completed === FeedbackCompletion.NO && (
             <div className="flex flex-col gap-1">
@@ -178,14 +220,24 @@ export function FeedbackPage() {
 
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-medium">¿Cómo te sentiste?</legend>
-            <div className="flex gap-1" role="radiogroup">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <label key={n} className="cursor-pointer rounded p-1 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-neo-green">
-                  <input type="radio" value={String(n)} className="sr-only" aria-label={`${n} de 5`} {...register('feelingRating')} />
-                  <Star className={cn('size-8', n <= rating ? 'fill-neo-warning text-neo-warning' : 'text-neo-border')} aria-hidden="true" />
+            <div className="grid grid-cols-5 gap-0.5">
+              {FEELING_VALUES.map((n) => (
+                <label
+                  key={n}
+                  className="flex min-w-0 cursor-pointer flex-col items-center justify-start gap-1 rounded py-1 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-neo-green"
+                >
+                  <input type="radio" value={String(n)} className="sr-only" aria-label={`${n} de 5: ${FEELING_LABELS[n]}`} {...register('feelingRating')} />
+                  <Star className={cn('size-7 sm:size-8', n <= rating ? 'fill-neo-warning text-neo-warning' : 'text-neo-border')} aria-hidden="true" />
+                  <span aria-hidden="true" className="w-full text-center text-[11px] leading-tight text-neo-muted [overflow-wrap:normal] break-normal sm:text-xs">
+                    {FEELING_PARTS[n]?.short}
+                    {FEELING_PARTS[n]?.extra && <span className="block text-[10px] opacity-80 sm:text-[11px]">{FEELING_PARTS[n]?.extra}</span>}
+                  </span>
                 </label>
               ))}
             </div>
+            <p aria-live="polite" className="min-h-5 text-center text-sm font-medium text-neo-dark">
+              {rating ? `Te sentiste: ${FEELING_LABELS[rating]}` : ''}
+            </p>
             <FieldError message={errors.feelingRating?.message} />
           </fieldset>
 
