@@ -24,16 +24,17 @@ Al arrancar: PostgreSQL → `migrate` (aplica `prisma migrate deploy` y termina)
 Requisito: `apps/api/prisma/migrations` debe estar commiteado en el repositorio.
 
 ### Crear la Coach
+Una sola vez, tras el primer despliegue (el entrypoint de la imagen ejecuta el seed con `RUN_SEED=true` y luego el comando `true`; no hace nada si la Coach ya existe):
 ```bash
-docker compose -f docker-compose.prod.yml --env-file .env.production run --rm \
-  -e SEED_COACH_EMAIL=coach@tudominio.com -e SEED_COACH_PASSWORD='ClaveLarga123!' \
-  api npx ts-node prisma/seed.ts
+docker compose --env-file .env.production -f docker-compose.prod.yml run --rm \
+  -e RUN_SEED=true -e SEED_COACH_EMAIL=coach@tudominio.com -e SEED_COACH_PASSWORD='ClaveLarga123!' \
+  api true
 ```
-Si el seed no está disponible en la imagen de producción, ejecútalo una vez desde tu equipo apuntando a la base (túnel SSH al puerto de PostgreSQL). Cambia la clave en el primer inicio de sesión.
+La imagen incluye `ts-node` y `prisma/seed.ts`. Cambia la clave en el primer inicio de sesión.
 
 ## 3. Verificación
 - `https://neo.tudominio.com` carga y muestra el login.
-- `https://neo.tudominio.com/api/v1/health` responde `{"data":{"database":"up",...}}`.
+- `https://neo.tudominio.com/api/v1/health` responde `{"data":{"status":"ok","database":true,...}}`.
 - Inicia sesión como Coach y crea una usuaria de prueba: debe llegar el correo de invitación.
 - `docker compose -f docker-compose.prod.yml ps` → `api` y `web` en estado *healthy/running*.
 
@@ -85,8 +86,17 @@ Probado conceptualmente para Hetzner, DigitalOcean, Vultr o Lightsail: cualquier
 7. **Backups**: cron diario de la sección 5 y copia externa (rclone a otro proveedor).
 8. **Monitoreo**: UptimeRobot sobre `/api/v1/health`.
 
+### HostHatch (VPS)
+Pasos resumidos para un VPS de HostHatch con Ubuntu 24.04 (el detalle está en los pasos 3 a 7 de arriba y en la sección 2).
+1. Crea el VPS (Ubuntu 24.04, 2 vCPU / 4 GB) con tu llave SSH y anota la IP.
+2. **Dominio**: HTTPS es obligatorio (cookies de sesión y push). Crea un registro **A** hacia la IP. Mientras no tengas dominio, usa `<ip-con-guiones>.sslip.io` (p. ej. `203-0-113-10.sslip.io` para 203.0.113.10) como `SITE_ADDRESS`.
+3. Acceso seguro, Docker y código: pasos 3 a 5 de esta sección (puertos 22, 80 y 443 abiertos).
+4. `cp deploy/env.production.example .env.production` y complétalo. Correo: Opción A (`MAIL_PROVIDER=brevo` + `BREVO_API_KEY` + `MAIL_FROM` verificado en Brevo) u Opción B (SMTP, p. ej. `smtp-relay.brevo.com:587`); ver comentarios del archivo.
+5. Levanta con `docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build` (sección 2) y crea la Coach (sección 2, "Crear la Coach").
+6. Verifica (sección 3), programa backups (sección 5) y actualiza después con `./scripts/deploy.sh` (sección 9).
+
 ## 9. Actualizar con un comando: `scripts/deploy.sh`
-En el servidor: `./scripts/deploy.sh` hace backup, `git pull`, reconstruye, espera a que `/api/v1/health` responda `database: up` y, si falla, imprime los logs y el comando para volver atrás.
+En el servidor: `./scripts/deploy.sh` hace backup, `git pull`, reconstruye, espera a que `/api/v1/health` responda `"status":"ok"` y, si falla, imprime los logs y el comando para volver atrás.
 
 ## 10. Despliegue automático desde GitHub (opcional)
 `deploy.yml` (ponlo en `.github/workflows/`) ejecuta `scripts/deploy.sh` por SSH al pulsar *Run workflow* o al publicar una etiqueta `v*`.

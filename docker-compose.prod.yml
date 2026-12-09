@@ -48,7 +48,12 @@ services:
       TRUST_PROXY: "1"
       STORAGE_DIR: /data/storage
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5}
-      SMTP_HOST: ${SMTP_HOST:?define SMTP_HOST}
+      # Correo: MAIL_PROVIDER=smtp|brevo|resend. Con brevo/resend el SMTP_* no se usa; con smtp en producción,
+      # la API se niega a arrancar si SMTP_HOST sigue en localhost (así se detecta una mala configuración).
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}

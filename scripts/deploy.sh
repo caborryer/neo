@@ -24,7 +24,8 @@ echo "==> Reconstruyendo y levantando"
 DOMAIN="$(grep -E '^SITE_ADDRESS=' .env.production | cut -d= -f2- | tr -d '"')"
 echo "==> Verificando salud en https://$DOMAIN/api/v1/health"
 for i in $(seq 1 30); do
-  if curl -fsS "https://$DOMAIN/api/v1/health" | grep -q '"database":"up"'; then
+  # La API responde {"data":{"status":"ok","database":true,...}} (el interceptor envuelve en "data").
+  if curl -fsS --max-time 5 "https://$DOMAIN/api/v1/health" | grep -q '"status":"ok"'; then
     echo "OK: despliegue completado ($(git rev-parse --short HEAD))"
     docker image prune -f >/dev/null
     exit 0
