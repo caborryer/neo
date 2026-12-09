@@ -6,11 +6,13 @@ import { userRoutes } from '@/app/routes';
 import { cn } from '@/utils/cn';
 import { LogoutButton } from '@/features/auth/LogoutButton';
 import { MessagesLink } from '@/features/messages/MessagesLink';
+import { useSyncPushSubscription } from '@/features/notifications/useSyncPushSubscription';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { ConsentBanner } from '@/features/profile/ConsentBanner';
 
 /** Layout de la usuaria: mobile-first, navegación inferior en móvil y superior en escritorio (§3.6). */
 export function UserLayout() {
+  useSyncPushSubscription();
   const { pathname } = useLocation();
   return (
     <div className="min-h-dvh bg-neo-background pb-20 md:pb-0">

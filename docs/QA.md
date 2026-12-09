@@ -107,3 +107,22 @@ Ejecuta esta lista en el servidor de pruebas antes de cada entrega. Ningún fluj
 - [ ] En el listado la clase aparece como «Programada · fecha y hora» y no se puede asignar («Esta clase se publicará el …»); el filtro «Programadas» la encuentra.
 - [ ] Al llegar la hora la clase pasa a «Publicada» sin intervención y ya se puede asignar y aparece en el diálogo de asignación.
 - [ ] «Publicar ahora», «Cancelar programación» y «Despublicar» borran la fecha programada; al editar una clase programada se precargan fecha y hora.
+
+## Avisos push y por correo (HU-37 · U/C)
+
+Requiere VAPID configurado en el servidor y HTTPS. La entrega real de push no se puede automatizar: se verifica a mano.
+
+- [ ] Android Chrome: Perfil → «Notificaciones» → «Activar notificaciones en este dispositivo» pide permiso solo al pulsar; al aceptar el estado dice «activadas» y «Enviar notificación de prueba» muestra un aviso del sistema con el ícono de Neo.
+- [ ] Escritorio (Chrome/Edge/Firefox): igual que arriba; al tocar el aviso se enfoca la pestaña de Neo y se abre la ruta del aviso (con la pestaña cerrada, abre una nueva).
+- [ ] iPhone con Safari sin instalar: aparece «En iPhone: abre Neo en Safari, toca Compartir → «Agregar a pantalla de inicio»…» y el botón está desactivado. Tras agregarla a la pantalla de inicio y abrirla desde el ícono, se puede activar y llega la prueba.
+- [ ] Permiso denegado: se muestra cómo volver a permitirlo desde el candado del navegador y el botón queda desactivado; al permitirlo y recargar se puede activar.
+- [ ] «Desactivar en este dispositivo» deja de enviar push ahí (la prueba ya no llega) y quita la suscripción.
+- [ ] Respaldo por correo: con el correo activado y sin push, la prueba llega por correo; con push activo no llega el correo salvo que el push falle.
+- [ ] Apagar un tipo (p. ej. «Comunicados») evita ese aviso en push y correo, pero sigue en la bandeja de la app. Cambiar «Hora de tus recordatorios» mueve el recordatorio diario.
+- [ ] «Enviar notificación de prueba» más de 3 veces en un minuto muestra «Espera un minuto…» (429).
+- [ ] La Coach también ve la tarjeta «Notificaciones» en Configuración y recibe push de mensajes y comidas por revisar.
+- [ ] Horario silencioso: con el rango activo (p. ej. 21:00–07:00 en la zona de la usuaria) los avisos no se envían y salen al terminar; el aviso en la app aparece de inmediato.
+- [ ] Coach → Notificaciones → Comunicados: validación de título/mensaje, contador, vista previa y confirmación; enviar a «Todas las usuarias activas» y a uno o varios grupos (solo reciben las integrantes); el mensaje confirma cuántas usuarias.
+- [ ] La usuaria abre el comunicado desde la bandeja (se ve el texto completo en un diálogo) y desde el push.
+- [ ] Coach → Plantillas: editar texto, insertar variables con las etiquetas, vista previa, desactivar y «Restablecer texto original». Saludos: agregar, editar y eliminar; no deja desactivar ni eliminar el último activo. Ajustes: recordatorios y horario silencioso. Historial: filtros por estado, canal y tipo, paginación y error truncado.
+- [ ] Tras un despliegue, `sw.js` se actualiza (sin caché largo) y la app instalada sigue recibiendo avisos.

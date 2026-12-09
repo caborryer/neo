@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import {
-  BookOpen, Camera, CalendarPlus, ChartColumn, Dumbbell, House, MessageCircle, Settings, Trophy, UserRound, Utensils,
+  BookOpen, Camera, CalendarPlus, ChartColumn, Dumbbell, House, Megaphone, MessageCircle, Settings, Trophy, UserRound, Utensils,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/utils/cn';
@@ -25,6 +25,7 @@ export const coachNavItems: Item[] = [
   { to: coachRoutes.challenges, label: 'Retos', icon: Trophy },
   { to: coachRoutes.statistics, label: 'Estadísticas', icon: ChartColumn },
   { to: coachRoutes.messages, label: 'Mensajes', icon: MessageCircle },
+  { to: coachRoutes.notifications, label: 'Notificaciones', icon: Megaphone },
   { to: coachRoutes.settings, label: 'Configuración', icon: Settings },
 ];
 

@@ -1,4 +1,5 @@
 import { LogoutButton } from '@/features/auth/LogoutButton';
+import { NotificationPreferencesCard } from '@/features/notifications/NotificationPreferencesCard';
 import { PasswordCard, PrivacyCard, ProfileCard } from './ProfileSections';
 
 /** HU-24 · U08: perfil de la usuaria. */
@@ -8,6 +9,7 @@ export function ProfilePage() {
       <h1>Perfil</h1>
       <ProfileCard />
       <PrivacyCard />
+      <NotificationPreferencesCard />
       <PasswordCard />
       <LogoutButton className="self-start border border-neo-border" />
     </div>

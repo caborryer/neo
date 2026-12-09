@@ -9,7 +9,7 @@ Neo (antes HerFit) es una plataforma web de entrenamiento, nutrición y acompañ
 - La especificación manda. Si algo no está ahí, **no lo inventes**: pregunta antes de implementarlo.
 - Si el código y la especificación se contradicen, gana la especificación; avisa de la contradicción.
 - Antes de cada tarea, lee las secciones relevantes de la especificación y cita su número en tu respuesta (por ejemplo "§7.7, §4.3").
-- El backlog con historias de usuario está en `docs/BACKLOG.md` (HU-01 a HU-36). Trabaja una historia a la vez y nómbrala en los commits (`feat(HU-05): ...`).
+- El backlog con historias de usuario está en `docs/BACKLOG.md` (HU-01 a HU-37). Trabaja una historia a la vez y nómbrala en los commits (`feat(HU-05): ...`).
 - No construyas funcionalidades fuera del MVP (Retos, Estadísticas avanzadas, Mensajería, Web Push, Contenido, PWA) salvo que se pida explícitamente.
 
 ## Stack (no cambiar ni añadir alternativas sin permiso)
@@ -90,4 +90,5 @@ npm run typecheck      # tipos en todos los paquetes
 npm run build          # compila todo
 ```
 
-Versiones fijadas a propósito: NestJS 11 (la serie 12 es solo ESM y rompe Jest y el build CommonJS), Prisma 6 y TypeScript 5.9 (tsup no soporta TypeScript 7). No las cambies sin pedir permiso.
+Versiones fijadas a propósito: NestJS 11 (la serie 12 es solo ESM y rompe Jest y el build CommonJS), Prisma 6 y TypeScript 5.9 (tsup no soporta TypeScript 7), `@nestjs/schedule` 6.x y `web-push` 3.x (las series 12 y 4 son solo ESM y rompen Jest y el build CommonJS). No las cambies sin pedir permiso.
+- Avisos push y por correo (HU-37): `NotificationsService.notify()` crea la notificación interna y, en la MISMA transacción, encola envíos (`NotificationDelivery`, `dedupeKey = notificationId:canal`) según las preferencias de la usuaria. Un worker en proceso (`delivery.worker.ts`, cada 20 s, bloqueo consultivo de Postgres + `FOR UPDATE SKIP LOCKED`) los entrega por Web Push o correo con reintentos (1 min, 5 min, 30 min, 2 h; 5 intentos → FAILED) y respeta el horario silencioso. Los textos salen de plantillas editables por la Coach (`NotificationTemplate`, con valores por defecto en `default-templates.ts`) y saludos que rotan. Para un tipo nuevo que deba salir por canales externos agrega su plantilla por defecto, su etiqueta en `catalog.ts` y su ruta en `routeFor`. Mantén una sola réplica de la API (o `NOTIFICATIONS_WORKER=off` en las demás). Sin claves VAPID el push queda apagado y el correo de respaldo sigue funcionando. Nunca registres endpoints, claves ni correos completos.

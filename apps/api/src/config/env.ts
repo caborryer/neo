@@ -1,6 +1,16 @@
 import { z } from 'zod';
 
-const schema = z.object({
+/** Variables opcionales que llegan vacías (VAPID_PUBLIC_KEY=) se tratan como ausentes. */
+const emptyToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+
+/** VAPID_SUBJECT por defecto: mailto: con el correo de MAIL_FROM (o admin@neo.local). */
+export function defaultVapidSubject(mailFrom: string): string {
+  const match = /<([^<>]+)>\s*$/.exec(mailFrom.trim());
+  const email = (match ? match[1]! : mailFrom).trim();
+  return /^[^\s@<>]+@[^\s@<>]+$/.test(email) ? `mailto:${email}` : 'mailto:admin@neo.local';
+}
+
+const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(3000),
   // Plataformas como Railway inyectan PORT (también lo usan sus healthchecks); si existe, manda sobre API_PORT.
@@ -38,6 +48,21 @@ const schema = z.object({
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
+  // HU-37: Web Push. Genera las claves con `npm run vapid:keys -w @neo/api`. Sin ellas el canal push queda desactivado
+  // (la app arranca igual y se avisa una vez en el log); el correo de respaldo sigue funcionando.
+  VAPID_PUBLIC_KEY: z.preprocess(emptyToUndefined, z.string().min(20).optional()),
+  VAPID_PRIVATE_KEY: z.preprocess(emptyToUndefined, z.string().min(20).optional()),
+  // Contacto para los servicios de push: "mailto:..." o una URL https. Por defecto, el correo de MAIL_FROM.
+  VAPID_SUBJECT: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .refine((v) => v.startsWith('mailto:') || v.startsWith('https://'), 'VAPID_SUBJECT debe empezar por mailto: o https://')
+      .optional(),
+  ),
+  // HU-37: "off" desactiva el worker de envíos y el programador de recordatorios en este proceso
+  // (pruebas, o réplicas adicionales de la API: basta una réplica con el worker encendido).
+  NOTIFICATIONS_WORKER: z.enum(['on', 'off']).default('on'),
   // Detrás de nginx u otro proxy: número de saltos de confianza para leer la IP real (X-Forwarded-For).
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   // Solo para pruebas E2E: desactiva el límite de peticiones. Se rechaza en producción.
@@ -51,6 +76,8 @@ const schema = z.object({
     .optional()
     .transform((v) => v !== 'false'),
 });
+
+const schema = baseSchema.transform((env) => ({ ...env, VAPID_SUBJECT: env.VAPID_SUBJECT ?? defaultVapidSubject(env.MAIL_FROM) }));
 
 const PLACEHOLDER = /cambia-esto|changeme|change-me|example|secret-key/i;
 
@@ -67,6 +94,8 @@ function productionProblems(env: z.infer<typeof schema>): string[] {
   if (env.MAIL_PROVIDER === 'brevo' && !env.BREVO_API_KEY) problems.push('BREVO_API_KEY es obligatoria con MAIL_PROVIDER=brevo');
   if (env.MAIL_PROVIDER === 'smtp' && env.SMTP_HOST === 'localhost') problems.push('SMTP_HOST sigue en localhost: configura tu proveedor de correo (SMTP_* o MAIL_PROVIDER=resend|brevo)');
   if (env.COOKIE_SECURE === false) problems.push('COOKIE_SECURE no puede ser false en producción');
+  // VAPID puede faltar en producción (el push queda apagado), pero un par a medias es un error de configuración.
+  if (Boolean(env.VAPID_PUBLIC_KEY) !== Boolean(env.VAPID_PRIVATE_KEY)) problems.push('VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY deben configurarse juntas');
   return problems;
 }
 

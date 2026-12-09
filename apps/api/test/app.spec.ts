@@ -201,6 +201,47 @@ describe('API (contrato general)', () => {
       await request(app.getHttpServer()).post(`${base}/media/images`).set('Cookie', member).set('X-Requested-With', 'neo-web').expect(403);
     });
 
+    it('HU-37: rutas de administración de avisos y comunicados vedadas a la usuaria (403)', async () => {
+      const member = await asUser('USER');
+      const g = (path: string) => request(app.getHttpServer()).get(`${base}${path}`).set('Cookie', member);
+      for (const path of ['/coach/notification-templates', '/coach/greetings', '/coach/notification-settings', '/coach/notification-deliveries', '/coach/announcements']) {
+        await g(path).expect(403);
+      }
+      await request(app.getHttpServer()).post(`${base}/coach/announcements`).set('Cookie', member).set('X-Requested-With', 'neo-web').send({}).expect(403);
+      await request(app.getHttpServer()).put(`${base}/coach/notification-templates/WORKOUT_ASSIGNED`).set('Cookie', member).set('X-Requested-With', 'neo-web').send({}).expect(403);
+    });
+
+    it('HU-37: clave pública VAPID: sin claves configuradas responde enabled=false y no rompe', async () => {
+      const member = await asUser('USER');
+      const res = await request(app.getHttpServer()).get(`${base}/notifications/push/public-key`).set('Cookie', member).expect(200);
+      expect(res.body.data).toEqual({ publicKey: null, enabled: false });
+    });
+
+    it('HU-37: validaciones de suscripciones, preferencias, plantillas, saludos y comunicados → 400 con details', async () => {
+      const member = await asUser('USER');
+      const send = (cookie: string, method: 'post' | 'put' | 'patch' | 'delete', path: string, body: object) =>
+        request(app.getHttpServer())[method](`${base}${path}`).set('Cookie', cookie).set('X-Requested-With', 'neo-web').send(body);
+      const fields = (r: { body: { details: Array<{ field: string }> } }) => r.body.details.map((d) => d.field);
+
+      const sub = await send(member, 'post', '/notifications/push/subscriptions', { endpoint: 'http://inseguro.example.com/x', keys: { p256dh: 'p', auth: 'a' } }).expect(400);
+      expect(fields(sub)).toContain('endpoint');
+      await send(member, 'delete', '/notifications/push/subscriptions', { endpoint: 'no-url' }).expect(400);
+      const pref = await send(member, 'put', '/notifications/preferences', { reminderTime: '7am', disabledTypes: ['NOPE'] }).expect(400);
+      expect(fields(pref)).toEqual(expect.arrayContaining(['reminderTime']));
+
+      const coach = await asUser('COACH');
+      const tpl = await send(coach, 'put', '/coach/notification-templates/WORKOUT_ASSIGNED', { title: 'x'.repeat(81), body: 'ok', active: true }).expect(400);
+      expect(fields(tpl)).toContain('title');
+      await send(coach, 'put', '/coach/notification-templates/NO_EXISTE', { title: 'a', body: 'b', active: true }).expect(400);
+      const greet = await send(coach, 'post', '/coach/greetings', { text: 'x'.repeat(61) }).expect(400);
+      expect(fields(greet)).toContain('text');
+      await send(coach, 'patch', '/coach/greetings/no-uuid', { active: false }).expect(400);
+      await send(coach, 'put', '/coach/notification-settings', { quietHoursStart: '25:00' }).expect(400);
+      const ann = await send(coach, 'post', '/coach/announcements', { title: 'T', body: 'B', audience: 'GROUPS' }).expect(400);
+      expect(fields(ann)).toContain('groupIds');
+      await request(app.getHttpServer()).get(`${base}/announcements/no-uuid`).set('Cookie', member).expect(400);
+    });
+
     it('login con body inválido → 400 (ruta pública, con CSRF)', async () => {
       await request(app.getHttpServer()).post(`${base}/auth/login`).set('X-Requested-With', 'neo-web').send({}).expect(400);
     });

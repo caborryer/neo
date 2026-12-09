@@ -62,7 +62,7 @@ Copia los archivos fuera del servidor (rclone, rsync o S3): una copia en el mism
 ## 7. Pendientes conocidos
 - Las fotos se guardan en disco (volumen `storage`). Si se necesita escalar a varios servidores, implementar el driver S3 (la interfaz de almacenamiento ya está aislada).
 - Optimización/redimensionado de imágenes (RNF-08) no está implementada; el límite de subida es 5 MB.
-- Recordatorios: solo se guarda la preferencia; no hay envío automático.
+- Recordatorios de comida (`MEAL_REMINDER`): solo se guarda la preferencia; no hay envío automático. Los recordatorios de entrenamiento y de reto diario sí se envían (ver sección 11).
 - Sin monitoreo externo: configura un chequeo (UptimeRobot o similar) sobre `/api/v1/health`.
 
 ## 8. Montar el servidor desde cero (VPS)
@@ -93,3 +93,15 @@ En el servidor: `./scripts/deploy.sh` hace backup, `git pull`, reconstruye, espe
 1. En el repo: *Settings → Environments → New environment* `production` (activa *Required reviewers* si quieres aprobar cada despliegue).
 2. En ese entorno agrega los secretos `DEPLOY_HOST` (IP o dominio), `DEPLOY_USER` (`deploy`) y `DEPLOY_SSH_KEY` (llave privada **dedicada**, cuya pública agregas a `~deploy/.ssh/authorized_keys`).
 3. Flujo recomendado: CI en verde en `main` → `git tag v1.0.0 && git push --tags` → se despliega.
+
+## 11. Avisos push y por correo (HU-37)
+
+La API envía avisos por Web Push (principal) y por correo (respaldo) con un worker dentro del mismo proceso.
+
+1. **Genera las claves VAPID una sola vez** (en tu computador o dentro del contenedor): `npm run vapid:keys -w @neo/api`. Copia la pública y la privada.
+2. Defínelas en `.env` / variables del servicio `api`: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y, si quieres, `VAPID_SUBJECT` (`mailto:tu-correo` o una URL https; por defecto el correo de `MAIL_FROM`). La privada es un secreto: no la publiques ni la subas al repositorio. No cambies el par después: las suscripciones de las usuarias dejan de servir.
+3. Sin claves el push queda desactivado (la API avisa una vez en el log y arranca igual); el correo de respaldo sigue funcionando. En `docker-compose.prod.yml` las variables son opcionales.
+4. **Una sola réplica de la API.** El worker (cada 20 s) y los recordatorios (cada 5 min) corren en el proceso y usan un bloqueo de Postgres para no duplicar trabajo, pero lo recomendable es una réplica. Si algún día hay más, pon `NOTIFICATIONS_WORKER=off` en las adicionales (también útil en pruebas).
+5. Web Push exige HTTPS (`WEB_ORIGIN` con https), algo que la API ya exige en producción.
+6. El proxy (Caddy) sirve `/sw.js` y `/manifest.webmanifest` con `Cache-Control: no-cache` y la CSP incluye `worker-src 'self'; manifest-src 'self'`; si usas otro proxy, replica ambos puntos.
+7. Verificación: activa los avisos en el perfil de una cuenta de prueba, pulsa «Enviar prueba» y revisa la bitácora de la Coach (`GET /coach/notification-deliveries`).

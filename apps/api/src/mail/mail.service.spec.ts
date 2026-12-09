@@ -86,3 +86,48 @@ describe('MailService · Brevo (API HTTPS)', () => {
     expect(logged[0]).not.toContain('xkeysib-secret');
   });
 });
+
+describe('MailService.sendNotification (HU-37)', () => {
+  afterEach(() => jest.restoreAllMocks());
+  const content = { subject: '¡Nuevo reto! 💪', title: '¡Nuevo reto! 💪', body: '¡Hola, bonitas! Ya está disponible «Plancha».\nVamos.', ctaLabel: 'Abrir Neo', link: 'https://neo.example.com/app/daily-challenges/dc1' };
+
+  it('envía con layout genérico, pie de avisos con enlace a preferencias y sin el texto de "24 horas"', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"id":"1"}', { status: 200 }));
+    const mail = new MailService(config({ MAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_secret' }));
+    await expect(mail.sendNotification('ana@mail.com', 'Ana', content)).resolves.toBe(true);
+    const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string);
+    expect(body.subject).toBe('¡Nuevo reto! 💪');
+    expect(body.html).toContain('Recibes este correo porque activaste los avisos por correo en Neo. Puedes desactivarlos en tu perfil.');
+    expect(body.html).toContain('href="https://neo.example.com/app/profile#notificaciones"');
+    expect(body.html).toContain('href="https://neo.example.com/app/daily-challenges/dc1"');
+    expect(body.html).toContain('Vamos.');
+    expect(body.html).toContain('<br>');
+    expect(body.html).not.toContain('24 horas');
+    expect(body.text).toContain('https://neo.example.com/app/profile#notificaciones');
+  });
+
+  it('escapa HTML del contenido', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
+    const mail = new MailService(config({ MAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_secret' }));
+    await mail.sendNotification('ana@mail.com', 'Ana', { ...content, body: '<script>alert(1)</script>' });
+    const html = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string).html as string;
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('un fallo del proveedor devuelve false', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('x', { status: 500 }));
+    const mail = new MailService(config({ MAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_secret' }));
+    jest.spyOn((mail as any).logger, 'error').mockImplementation(() => undefined);
+    await expect(mail.sendNotification('ana@mail.com', 'Ana', content)).resolves.toBe(false);
+  });
+
+  it('las invitaciones y recuperaciones conservan su pie "El enlace es válido por 24 horas." idéntico', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
+    const mail = new MailService(config({ MAIL_PROVIDER: 'resend', RESEND_API_KEY: 're_secret' }));
+    await mail.sendInvitation('ana@mail.com', 'Ana', 'tok');
+    const html = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string).html as string;
+    expect(html).toContain('</p>\n<p style="font-size:13px;color:#6e6e73;margin:16px 0 0">El enlace es válido por 24 horas.</p>\n</td></tr>');
+    expect(html).not.toContain('avisos por correo');
+  });
+});

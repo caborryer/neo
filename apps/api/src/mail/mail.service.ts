@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createTransport, Transporter } from 'nodemailer';
-import { invitationEmail, resetPasswordEmail } from './templates';
+import { invitationEmail, notificationEmail, resetPasswordEmail } from './templates';
 
 /** a***@dominio.com: los logs no deben guardar correos completos (datos personales). */
 export const maskEmail = (email: string): string => email.replace(/^(.).*(@.*)$/, '$1***$2');
@@ -38,6 +38,14 @@ export class MailService {
   sendPasswordReset(to: string, firstName: string, token: string): Promise<boolean> {
     const link = `${this.webOrigin}/reset-password?token=${encodeURIComponent(token)}`;
     return this.send(to, resetPasswordEmail(firstName, link));
+  }
+
+  /**
+   * HU-37: aviso por correo (respaldo del push). `link` es una ruta absoluta de la web sin tokens.
+   * Devuelve false si el proveedor falla; el worker decide reintentar. No registra el contenido.
+   */
+  sendNotification(to: string, _firstName: string, content: { subject: string; title: string; body: string; ctaLabel: string; link: string }): Promise<boolean> {
+    return this.send(to, notificationEmail({ ...content, preferencesLink: `${this.webOrigin}/app/profile#notificaciones` }));
   }
 
   /** Un fallo de envío nunca rompe la operación principal: se registra y se devuelve false. */

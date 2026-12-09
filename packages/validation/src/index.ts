@@ -699,3 +699,5 @@ export type ListDailyChallengesQuery = z.output<typeof listDailyChallengesQueryS
 export const dailyChallengeDayParamSchema = z.object({
   dayNumber: z.coerce.number().int().min(1).max(DAILY_CHALLENGE_MAX_DAYS),
 });
+
+export * from './notifications';

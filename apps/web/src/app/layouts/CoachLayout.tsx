@@ -5,11 +5,13 @@ import { Menu, X } from 'lucide-react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { LogoutButton } from '@/features/auth/LogoutButton';
 import { MessagesLink } from '@/features/messages/MessagesLink';
+import { useSyncPushSubscription } from '@/features/notifications/useSyncPushSubscription';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 import { coachRoutes } from '@/app/routes';
 
 /** Layout de la Coach: desktop-first; sidebar en escritorio, colapsada en tablet y drawer en móvil (§3.6). */
 export function CoachLayout() {
+  useSyncPushSubscription();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   return (
@@ -34,7 +36,7 @@ export function CoachLayout() {
             <Menu className="size-5" aria-hidden="true" />
           </button>
           <BrandLogo className="h-9" />
-          <div className="ml-auto flex items-center"><MessagesLink to={coachRoutes.messages} /><NotificationBell to={coachRoutes.notifications} /></div>
+          <div className="ml-auto flex items-center"><MessagesLink to={coachRoutes.messages} /><NotificationBell to={coachRoutes.inbox} /></div>
         </header>
 
         {drawerOpen && (
@@ -55,7 +57,7 @@ export function CoachLayout() {
 
         <div className="hidden items-center justify-end border-b border-neo-border bg-neo-surface px-6 py-2 md:flex">
           <MessagesLink to={coachRoutes.messages} />
-          <NotificationBell to={coachRoutes.notifications} />
+          <NotificationBell to={coachRoutes.inbox} />
         </div>
 
         <main className="px-4 py-4 md:px-6 md:py-6 lg:px-8">

@@ -8,6 +8,7 @@ import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
+import { NotificationPreferencesCard } from '@/features/notifications/NotificationPreferencesCard';
 import { PasswordCard, ProfileCard } from '@/features/profile/ProfileSections';
 import { ApiError } from '@/services/apiClient';
 import { zodFormResolver } from '@/utils/zodFormResolver';
@@ -83,6 +84,7 @@ export function SettingsPage() {
         {isPending ? <SkeletonLoader lines={4} /> : error ? <ErrorState message="No pudimos cargar los umbrales." onRetry={() => void refetch()} /> : <RiskForm settings={data} />}
       </AppCard>
       <ProfileCard />
+      <NotificationPreferencesCard />
       <PasswordCard />
     </div>
   );

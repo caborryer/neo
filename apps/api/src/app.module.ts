@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { validateEnv } from './config/env';
 import { DatabaseModule } from './database/database.module';
@@ -40,6 +41,8 @@ import { TransformResponseInterceptor } from './common/interceptors/transform-re
         skipIf: () => config.get('DISABLE_RATE_LIMIT') === true,
       }),
     }),
+    // HU-37: registro de temporizadores del worker de avisos (los intervalos se agregan solo si NOTIFICATIONS_WORKER=on).
+    ScheduleModule.forRoot(),
     DatabaseModule,
     AuditModule,
     MailModule,

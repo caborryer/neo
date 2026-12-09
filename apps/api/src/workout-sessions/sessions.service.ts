@@ -66,6 +66,7 @@ export class SessionsService {
         });
         // §4.6: el progreso de los retos lo calcula el servidor, en la misma transacción.
         await this.challenges.syncSession(tx, created.id);
+        await this.notifications.notifyWeeklyGoalIfReached(user, tx);
         return created;
       });
       return { session: toSessionDto(session), created: true };
@@ -149,6 +150,7 @@ export class SessionsService {
         });
         await tx.workoutAssignment.update({ where: { id: session.assignmentId }, data: { status: outcome.status } });
         await this.challenges.syncSession(tx, sessionId);
+        if (outcome.status === WorkoutAssignmentStatus.COMPLETED) await this.notifications.notifyWeeklyGoalIfReached(user, tx);
         await this.audit.record({ actorId: user.id, action: 'WORKOUT_FEEDBACK_SUBMITTED', resource: 'WorkoutSession', resourceId: sessionId }, tx);
         await this.notifications.notifyCoachOf(
           user.id,

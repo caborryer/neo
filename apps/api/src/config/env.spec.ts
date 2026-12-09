@@ -22,11 +22,48 @@ describe('validateEnv', () => {
   });
 });
 
+describe('validateEnv · avisos push (HU-37)', () => {
+  it('por defecto el worker está encendido y VAPID es opcional (la app arranca sin claves)', () => {
+    const env = validateEnv(base);
+    expect(env.NOTIFICATIONS_WORKER).toBe('on');
+    expect(env.VAPID_PUBLIC_KEY).toBeUndefined();
+    expect(env.VAPID_PRIVATE_KEY).toBeUndefined();
+  });
+
+  it('variables vacías (VAPID_PUBLIC_KEY=) se tratan como ausentes', () => {
+    const env = validateEnv({ ...base, VAPID_PUBLIC_KEY: '', VAPID_PRIVATE_KEY: '', VAPID_SUBJECT: '' });
+    expect(env.VAPID_PUBLIC_KEY).toBeUndefined();
+  });
+
+  it('VAPID_SUBJECT por defecto sale del correo de MAIL_FROM, o admin@neo.local', () => {
+    expect(validateEnv({ ...base, MAIL_FROM: 'Neo <no-reply@midominio.com>' }).VAPID_SUBJECT).toBe('mailto:no-reply@midominio.com');
+    expect(validateEnv({ ...base, MAIL_FROM: 'ayuda@midominio.com' }).VAPID_SUBJECT).toBe('mailto:ayuda@midominio.com');
+    expect(validateEnv({ ...base, MAIL_FROM: 'sin correo' }).VAPID_SUBJECT).toBe('mailto:admin@neo.local');
+    expect(validateEnv(base).VAPID_SUBJECT).toBe('mailto:no-reply@neo.local');
+  });
+
+  it('acepta un subject explícito mailto: o https:// y rechaza otros', () => {
+    expect(validateEnv({ ...base, VAPID_SUBJECT: 'https://neo.example.com' }).VAPID_SUBJECT).toBe('https://neo.example.com');
+    expect(() => validateEnv({ ...base, VAPID_SUBJECT: 'ftp://x' })).toThrow(/VAPID_SUBJECT/);
+  });
+
+  it('NOTIFICATIONS_WORKER solo admite on/off', () => {
+    expect(validateEnv({ ...base, NOTIFICATIONS_WORKER: 'off' }).NOTIFICATIONS_WORKER).toBe('off');
+    expect(() => validateEnv({ ...base, NOTIFICATIONS_WORKER: 'maybe' })).toThrow(/NOTIFICATIONS_WORKER/);
+  });
+});
+
 describe('validateEnv · producción', () => {
   const prod = { ...base, NODE_ENV: 'production', SMTP_HOST: 'smtp.proveedor.com', WEB_ORIGIN: 'https://neo.example.com', JWT_ACCESS_SECRET: 'x'.repeat(40), JWT_REFRESH_SECRET: 'y'.repeat(40) };
 
   it('acepta una configuración correcta', () => {
     expect(validateEnv(prod).NODE_ENV).toBe('production');
+  });
+
+  it('VAPID puede faltar en producción (push apagado), pero un par a medias es un error', () => {
+    expect(() => validateEnv(prod)).not.toThrow();
+    expect(() => validateEnv({ ...prod, VAPID_PUBLIC_KEY: 'p'.repeat(30), VAPID_PRIVATE_KEY: 'q'.repeat(30) })).not.toThrow();
+    expect(() => validateEnv({ ...prod, VAPID_PUBLIC_KEY: 'p'.repeat(30) })).toThrow(/VAPID/);
   });
   it('rechaza secretos de ejemplo', () => {
     expect(() => validateEnv({ ...prod, JWT_ACCESS_SECRET: 'cambia-esto-por-un-secreto-largo-de-32-caracteres-o-mas' })).toThrow(/valor de ejemplo/);

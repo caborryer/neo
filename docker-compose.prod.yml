@@ -54,6 +54,11 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:?define MAIL_FROM}
+      # HU-37: avisos push. Opcionales: sin claves VAPID el push queda apagado y el correo sigue.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      NOTIFICATIONS_WORKER: ${NOTIFICATIONS_WORKER:-on}
     volumes:
       - storage:/data/storage
     depends_on:

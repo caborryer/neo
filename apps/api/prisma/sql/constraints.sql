@@ -29,3 +29,6 @@ CREATE UNIQUE INDEX "UserGroup_name_lower_key" ON "UserGroup" (lower("name"));
 
 -- HU-36: una sola participación EN CURSO por usuaria y reto diario (el historial de intentos se conserva).
 CREATE UNIQUE INDEX "DailyChallengeEnrollment_one_active_key" ON "DailyChallengeEnrollment"("userId","challengeId") WHERE "status" = 'IN_PROGRESS';
+
+-- HU-37: los ajustes globales de avisos son una sola fila (id = 1).
+ALTER TABLE "NotificationSetting" ADD CONSTRAINT "NotificationSetting_single_row" CHECK ("id" = 1);

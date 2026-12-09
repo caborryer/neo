@@ -50,6 +50,12 @@ import { CoachMessagesPage } from '@/features/messages/CoachMessagesPage';
 import { UserMessagesPage } from '@/features/messages/UserMessagesPage';
 import { SettingsPage } from '@/features/statistics/SettingsPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
+import { NotificationsAdminLayout } from '@/features/notifications/admin/NotificationsAdminLayout';
+import { AnnouncementsPage } from '@/features/notifications/admin/AnnouncementsPage';
+import { TemplatesPage } from '@/features/notifications/admin/TemplatesPage';
+import { GreetingsPage } from '@/features/notifications/admin/GreetingsPage';
+import { NotificationSettingsPage } from '@/features/notifications/admin/NotificationSettingsPage';
+import { DeliveryHistoryPage } from '@/features/notifications/admin/DeliveryHistoryPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { SchedulesPage } from '@/features/nutrition/SchedulesPage';
 
@@ -118,7 +124,20 @@ const coachChildren: RouteObject[] = [
   { path: rel(coachRoutes.messages, '/coach'), element: <CoachMessagesPage /> },
   { path: rel(coachRoutes.messageThread(), '/coach'), element: <CoachMessagesPage /> },
   { path: rel(coachRoutes.settings, '/coach'), element: <SettingsPage /> },
-  { path: rel(coachRoutes.notifications, '/coach'), element: <NotificationsPage /> },
+  // Bandeja propia de la Coach (campana).
+  { path: rel(coachRoutes.inbox, '/coach'), element: <NotificationsPage /> },
+  // HU-37: administración de avisos (comunicados, plantillas, saludos, ajustes e historial).
+  {
+    path: rel(coachRoutes.notifications, '/coach'),
+    element: <NotificationsAdminLayout />,
+    children: [
+      { index: true, element: <AnnouncementsPage /> },
+      { path: rel(coachRoutes.notificationsTemplates, coachRoutes.notifications), element: <TemplatesPage /> },
+      { path: rel(coachRoutes.notificationsGreetings, coachRoutes.notifications), element: <GreetingsPage /> },
+      { path: rel(coachRoutes.notificationsSettings, coachRoutes.notifications), element: <NotificationSettingsPage /> },
+      { path: rel(coachRoutes.notificationsHistory, coachRoutes.notifications), element: <DeliveryHistoryPage /> },
+    ],
+  },
 ];
 
 export const routes: RouteObject[] = [

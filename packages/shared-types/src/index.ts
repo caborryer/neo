@@ -8,3 +8,4 @@ export * from './content';
 export * from './messages';
 export * from './groups';
 export * from './daily-challenges';
+export * from './notifications';

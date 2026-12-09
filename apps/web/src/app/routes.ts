@@ -63,5 +63,11 @@ export const coachRoutes = {
   messages: '/coach/messages',
   messageThread: (userId = ':userId') => `/coach/messages/${userId}`,
   settings: '/coach/settings',
+  // Bandeja propia de la Coach (campana). /coach/notifications es la administración de avisos (HU-37).
+  inbox: '/coach/inbox',
   notifications: '/coach/notifications',
+  notificationsTemplates: '/coach/notifications/templates',
+  notificationsGreetings: '/coach/notifications/greetings',
+  notificationsSettings: '/coach/notifications/settings',
+  notificationsHistory: '/coach/notifications/history',
 } as const;

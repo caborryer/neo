@@ -19,7 +19,7 @@ function setup() {
     $transaction: jest.fn(async (arg: any) => (typeof arg === 'function' ? arg(tx) : Promise.all(arg))),
   };
   const audit: any = { record: jest.fn() };
-  const notifications: any = { notify: jest.fn(), notifyCoachOf: jest.fn() };
+  const notifications: any = { notify: jest.fn(), notifyCoachOf: jest.fn(), notifyWeeklyGoalIfReached: jest.fn() };
   const challenges: any = { syncSession: jest.fn() };
   return { service: new SessionsService(prisma, audit, notifications, challenges), prisma, tx, audit, notifications, challenges };
 }
@@ -32,6 +32,12 @@ describe('SessionsService.create (HU-19, idempotencia)', () => {
     expect(session).toMatchObject({ status: 'COMPLETED', completionPercentage: 100, durationMinutes: 55 });
     expect(tx.workoutAssignment.updateMany.mock.calls[0][0].data).toEqual({ status: 'COMPLETED' });
     expect(tx.workoutSession.create.mock.calls[0][0].data.idempotencyKey).toBe(KEY);
+  });
+
+  it('al registrar la sesión revisa la meta semanal en la misma transacción (HU-37)', async () => {
+    const { service, tx, notifications } = setup();
+    await service.create(user, { assignmentId: 'a1', idempotencyKey: KEY });
+    expect(notifications.notifyWeeklyGoalIfReached).toHaveBeenCalledWith(user, tx);
   });
 
   it('un reintento con la misma clave devuelve la sesión existente sin crear otra', async () => {
@@ -104,6 +110,17 @@ describe('SessionsService.createFeedback (HU-20)', () => {
     expect(fb.completed).toBe('YES');
     expect(tx.workoutSession.update.mock.calls[0][0].data).toEqual({ status: 'COMPLETED', completionPercentage: 100 });
     expect(tx.workoutAssignment.update.mock.calls[0][0].data).toEqual({ status: 'COMPLETED' });
+  });
+
+  it('Sí: revisa la meta semanal dentro de la transacción; Parcial/No no la revisan (HU-37)', async () => {
+    const { service, prisma, tx, notifications } = setup();
+    withSession(prisma);
+    await service.createFeedback(user, 's1', { ...base, completed: 'YES' } as any);
+    expect(notifications.notifyWeeklyGoalIfReached).toHaveBeenCalledWith(user, tx);
+    notifications.notifyWeeklyGoalIfReached.mockClear();
+    await service.createFeedback(user, 's1', { ...base, completed: 'PARTIAL', completionPercentage: 60 } as any);
+    await service.createFeedback(user, 's1', { ...base, completed: 'NO', notCompletedReason: 'x' } as any);
+    expect(notifications.notifyWeeklyGoalIfReached).not.toHaveBeenCalled();
   });
 
   it('Parcial: estado PARTIAL con el porcentaje indicado', async () => {

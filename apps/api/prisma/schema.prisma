@@ -136,6 +136,22 @@ enum NotificationType {
   MEAL_LOG_REVIEWED
   CHALLENGE_COMPLETED
   NEW_MESSAGE
+  DAILY_CHALLENGE_REMINDER
+  ANNOUNCEMENT
+  WEEKLY_GOAL_REACHED
+}
+
+/// HU-37: canales externos de aviso. Para agregar otro (p. ej. WhatsApp) se suma el valor y un sender en el worker.
+enum NotificationChannel {
+  PUSH
+  EMAIL
+}
+
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
 }
 
 enum PasswordTokenPurpose {
@@ -194,6 +210,10 @@ model User {
   groupMemberships     UserGroupMember[]        @relation("GroupMemberUser")
   createdDailyChallenges DailyChallenge[]       @relation("DailyChallengeCreatedBy")
   dailyChallengeEnrollments DailyChallengeEnrollment[] @relation("DailyEnrollmentUser")
+  pushSubscriptions    PushSubscription[]
+  notificationPreference NotificationPreference?
+  notificationDeliveries NotificationDelivery[]
+  createdAnnouncements Announcement[]           @relation("AnnouncementCreatedBy")
 
   @@index([coachId])
   @@index([role, status])
@@ -561,6 +581,8 @@ model Notification {
   readAt    DateTime?
   createdAt DateTime         @default(now())
 
+  deliveries NotificationDelivery[]
+
   @@index([userId, readAt])
 }
 
@@ -715,4 +737,109 @@ model DailyChallengeCompletion {
   completedAt  DateTime                 @default(now())
 
   @@id([enrollmentId, dayNumber])
+}
+
+// ─── Fase 12: notificaciones push y por correo (HU-37) ──────────────────
+
+/// Suscripción Web Push de un navegador/dispositivo. `endpoint` es único; si otra usuaria lo registra, se reasigna.
+model PushSubscription {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  userAgent     String?
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+
+  @@index([userId])
+}
+
+/// Preferencias y consentimiento de avisos externos. Sin fila = todo apagado (solo avisos dentro de la app).
+model NotificationPreference {
+  userId            String             @id
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pushEnabled       Boolean            @default(false)
+  emailEnabled      Boolean            @default(false)
+  /// Fecha en que activó un canal externo (consentimiento); null cuando ambos están apagados.
+  consentAt         DateTime?
+  /// Tipos que la usuaria no quiere recibir por canales externos.
+  disabledTypes     NotificationType[] @default([])
+  /// HH:mm en la zona horaria de la usuaria.
+  reminderTime      String             @default("07:00")
+  lastGreetingIndex Int?
+  updatedAt         DateTime           @updatedAt
+}
+
+/// Plantilla editable por la Coach. Sin fila se usan los textos por defecto del código.
+model NotificationTemplate {
+  type        NotificationType @id
+  title       String
+  body        String
+  active      Boolean          @default(true)
+  updatedById String?
+  updatedAt   DateTime         @updatedAt
+}
+
+/// Saludos de la comunidad que rotan en los avisos ({saludo}).
+model Greeting {
+  id        String   @id @default(uuid())
+  text      String
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+/// Cola de envíos externos (outbox). Un envío por notificación y canal; `dedupeKey` evita duplicados.
+model NotificationDelivery {
+  id             String              @id @default(uuid())
+  notificationId String?
+  notification   Notification?       @relation(fields: [notificationId], references: [id], onDelete: SetNull)
+  userId         String
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel        NotificationChannel
+  type           NotificationType
+  dedupeKey      String              @unique
+  status         DeliveryStatus      @default(PENDING)
+  attempts       Int                 @default(0)
+  nextAttemptAt  DateTime            @default(now())
+  /// Sin datos personales ni tokens (máx. 500).
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime            @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@index([userId, createdAt])
+}
+
+/// Comunicado de la Coach a todas las usuarias activas o a grupos.
+model Announcement {
+  id             String   @id @default(uuid())
+  title          String
+  body           String
+  /// 'ALL' | 'GROUPS'
+  audience       String
+  groupIds       String[]
+  recipientCount Int
+  createdById    String
+  createdBy      User     @relation("AnnouncementCreatedBy", fields: [createdById], references: [id])
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Ajustes globales de avisos (una sola fila, id = 1).
+model NotificationSetting {
+  id                              Int    @id @default(1)
+  workoutReminderEnabled          Boolean @default(true)
+  dailyChallengeReminderEnabled   Boolean @default(true)
+  quietHoursStart                 String @default("21:00")
+  quietHoursEnd                   String @default("07:00")
+}
+
+/// Marca de "ya avisé" para recordatorios y metas (clave única por día/semana). Evita duplicados entre réplicas.
+model ReminderLog {
+  key       String   @id
+  createdAt DateTime @default(now())
 }

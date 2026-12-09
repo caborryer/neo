@@ -119,6 +119,27 @@ export enum NotificationType {
   MEAL_LOG_REVIEWED = 'MEAL_LOG_REVIEWED',
   CHALLENGE_COMPLETED = 'CHALLENGE_COMPLETED',
   NEW_MESSAGE = 'NEW_MESSAGE',
+  DAILY_CHALLENGE_REMINDER = 'DAILY_CHALLENGE_REMINDER',
+  ANNOUNCEMENT = 'ANNOUNCEMENT',
+  WEEKLY_GOAL_REACHED = 'WEEKLY_GOAL_REACHED',
+}
+
+/** HU-37: canales de aviso externos. Se pueden sumar más (p. ej. WhatsApp) sin tocar el resto. */
+export enum NotificationChannel {
+  PUSH = 'PUSH',
+  EMAIL = 'EMAIL',
+}
+
+export enum DeliveryStatus {
+  PENDING = 'PENDING',
+  SENT = 'SENT',
+  FAILED = 'FAILED',
+  SKIPPED = 'SKIPPED',
+}
+
+export enum AnnouncementAudience {
+  ALL = 'ALL',
+  GROUPS = 'GROUPS',
 }
 
 /** Suposición (HU-02): reutiliza el mismo token para invitar y para restablecer contraseña. */

@@ -65,6 +65,9 @@ Orden recomendado: despliega `Postgres` → `api` → `web`. Si `web` arranca an
 | api | `WEB_ORIGIN` | CORS y enlaces de los correos; debe ser https |
 | api | `CLIENT_IP_HEADER=x-real-ip` | IP real tras el borde de Railway |
 | api | `RUN_MIGRATIONS` / `RUN_SEED` | Migraciones al arrancar / Coach inicial |
+| api | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Avisos push (opcionales; sin ellas no hay push, el correo sigue). Genéralas una vez con `npm run vapid:keys -w @neo/api`; la privada es secreta y no debe cambiar |
+| api | `VAPID_SUBJECT` | Contacto para los servicios de push (`mailto:` o https); por defecto, el correo de `MAIL_FROM` |
+| api | `NOTIFICATIONS_WORKER` | `on` (por defecto) ejecuta el worker de avisos y los recordatorios; `off` en réplicas adicionales |
 | web | `API_UPSTREAM` | Dirección privada de la API |
 
 La API se niega a arrancar en producción con secretos de ejemplo, `WEB_ORIGIN` sin https, sin proveedor de correo real, etc.
@@ -79,7 +82,7 @@ Cada `git push` a la rama conectada reconstruye lo que cambió (según los *Watc
 - **Prueba de restauración:** restaura una copia en un proyecto de pruebas al menos una vez antes de tener usuarias reales: `gunzip -c copia.sql.gz | psql "$URL_DE_PRUEBAS"`.
 
 ## 10. Límites conocidos
-- **Una sola instancia de `api`** (las fotos viven en un volumen y los límites de intentos están en memoria). No actives réplicas.
+- **Una sola instancia de `api`** (las fotos viven en un volumen y los límites de intentos están en memoria). No actives réplicas; si llegaras a tener más, el worker de avisos (HU-37) solo debe correr en una: pon `NOTIFICATIONS_WORKER=off` en las demás.
 - Un volumen implica una breve interrupción de `api` en cada despliegue.
 - Las fotos en disco no escalan a varios servidores; si se necesita, implementar almacenamiento S3 (la interfaz ya está aislada en `StorageService`).
 - Railway deja de leer `railway.json`/`railway.toml` el 2026-12-01 (config como código en desuso), por eso toda la configuración está en el panel y en variables, no en esos archivos.

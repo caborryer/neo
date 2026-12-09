@@ -51,7 +51,7 @@ Neo es una plataforma web de entrenamiento físico, nutrición y acompañamiento
 
 - La interfaz será responsive; usuaria mobile-first y panel Coach desktop-first.
 
-- Una PWA puede evaluarse posteriormente, pero no forma parte del MVP.
+- Una PWA puede evaluarse posteriormente, pero no forma parte del MVP. Con HU-37 (Fase 12) la app es **instalable** (manifiesto + service worker) solo para recibir avisos Web Push; no hay modo sin conexión ni caché de archivos (ver §11.3).
 
 ## 1.4. Roles
 
@@ -669,7 +669,22 @@ Las alertas son indicadores de actividad, no diagnósticos médicos. Deben mostr
 
 - Nuevo entrenamiento, cambio de horario, nuevo plan, reto, recordatorio de comida o entrenamiento, retroalimentación recibida y registro pendiente de revisión.
 
-- MVP: notificaciones internas. Web Push y recordatorios programados pueden incorporarse después.
+- MVP: notificaciones internas (dentro de la app).
+
+- HU-37 (Fase 12): además, avisos automáticos por **Web Push** (canal principal) y **correo** (respaldo), con el tono de la comunidad. El diseño admite agregar otro canal más adelante (p. ej. WhatsApp) sin tocar el resto.
+
+### 4.9.1. Avisos push y por correo (HU-37)
+
+- **Consentimiento y preferencias:** todo está apagado por defecto. Cada persona (usuaria o Coach) activa Web Push y/o correo en su perfil; al activar el primer canal se guarda la fecha de consentimiento (`consentAt`) y se borra cuando quedan ambos apagados. Puede apagar tipos de aviso por separado (lista de exclusión) y elegir la hora de su recordatorio diario (HH:mm en su zona horaria).
+- **Qué se envía:** nuevo entrenamiento, cambio de entrenamiento, nuevo reto, recordatorio de entrenamiento, recordatorio del reto diario, reto completado, meta semanal cumplida, comunicados de la Coach, mensaje nuevo, plan de alimentación y comida revisada; y, para la Coach, retroalimentación recibida y comida por revisar. La notificación dentro de la app se crea siempre; los canales externos son adicionales.
+- **Cola con reintentos (outbox):** al crear la notificación se encolan los envíos en la misma transacción (un envío por notificación y canal, clave única `notificationId:canal`, sin duplicados). Un worker en el proceso de la API los entrega cada 20 s; ante un fallo reintenta a 1 min, 5 min, 30 min y 2 h y tras 5 intentos queda FAILED. Antes de enviar vuelve a comprobar que la persona sigue activa y que el canal, el tipo y la plantilla siguen habilitados.
+- **Respaldo por correo:** se encola el correo si la persona activó el correo y (no tiene push activado o no tiene ninguna suscripción). Si el push no puede salir (sin suscripciones, suscripciones vencidas, VAPID sin configurar o 5 fallos) y tiene el correo activado, se encola el correo una sola vez por aviso.
+- **Horario silencioso:** la Coach define un rango (por defecto 21:00–07:00) en la zona horaria de cada usuaria; en ese rango no se envían push ni correos: el envío se pospone al fin del rango sin gastar intentos. La notificación interna se crea de inmediato.
+- **Recordatorios programados (cada 5 min):** solo para usuarias ACTIVAS con algún canal externo activado (sin canal externo un recordatorio dentro de la app sería ruido). Desde su hora de recordatorio y fuera del horario silencioso: «Hoy toca entrenar» si tiene un entrenamiento de hoy (fecha local) pendiente y sin sesión completada, y «¿Ya hiciste el reto de hoy?» por cada reto diario en curso cuyo día actual aún no está marcado. Cada recordatorio se emite una sola vez por día (marca única en `ReminderLog`). La Coach puede apagar cada tipo de recordatorio.
+- **Meta semanal cumplida:** al completar un entrenamiento, si las completadas de la semana local (lunes a domingo) igualan exactamente la meta, se avisa una vez por semana.
+- **Plantillas y saludos (la Coach):** edita título (≤ 80) y mensaje (≤ 500) de cada tipo con variables `{saludo} {nombre} {entrenamiento} {fecha} {hora} {reto} {titulo} {mensaje} {enlace}` (las desconocidas se eliminan), puede desactivarlas, ver una vista previa y restaurar los textos por defecto. Los saludos de la comunidad rotan por usuaria (el siguiente después del último usado); siempre debe quedar al menos uno activo.
+- **Comunicados:** la Coach envía un título y un mensaje (≤ 1000) a todas las usuarias activas o a uno o varios grupos (máximo 500 destinatarias). Cada destinataria recibe una notificación interna (y push/correo según sus preferencias) y puede leer el comunicado completo.
+- **Bitácora:** la Coach consulta los envíos (fecha, usuaria, canal, tipo, estado, intentos, último error sin datos personales) y, por comunicado, cuántos se enviaron, fallaron o siguen pendientes.
 
 ## 4.10. Estados generales
 
@@ -1294,6 +1309,20 @@ ChallengeActivity permite identificar las actividades que aportan progreso y evi
 
 - No registrar contraseñas, tokens ni información sensible innecesaria.
 
+## 7.11. Avisos push y por correo (HU-37)
+
+Migración `20261208020000_fase12_notificaciones_push`.
+
+- Enums nuevos: `NotificationChannel` (`PUSH`, `EMAIL`) y `DeliveryStatus` (`PENDING`, `SENT`, `FAILED`, `SKIPPED`). `NotificationType` suma `DAILY_CHALLENGE_REMINDER`, `ANNOUNCEMENT` y `WEEKLY_GOAL_REACHED`.
+- `PushSubscription`: `userId` (borrado en cascada), `endpoint` (único), `p256dh`, `auth`, `userAgent`, `createdAt`, `lastSuccessAt`. Máximo 10 por persona.
+- `NotificationPreference` (clave `userId`): `pushEnabled`, `emailEnabled`, `consentAt`, `disabledTypes[]`, `reminderTime` (HH:mm, por defecto `07:00`), `lastGreetingIndex`, `updatedAt`. Sin fila = todo apagado.
+- `NotificationTemplate` (clave `type`): `title` (≤ 80), `body` (≤ 500), `active`, `updatedById`, `updatedAt`. Sin fila se usan los textos por defecto del código.
+- `Greeting`: `text` (≤ 60), `active`, `sortOrder`, `createdAt`. La migración inserta los 8 saludos iniciales.
+- `NotificationDelivery` (outbox): `notificationId` (SET NULL), `userId` (cascada), `channel`, `type`, `dedupeKey` (único), `status`, `attempts`, `nextAttemptAt`, `lastError` (≤ 500, sin datos personales ni tokens), `sentAt`. Índices `(status, nextAttemptAt)` y `(userId, createdAt)`.
+- `Announcement`: `title` (≤ 80), `body` (≤ 1000), `audience` (`ALL` | `GROUPS`), `groupIds[]`, `recipientCount`, `createdById`, `createdAt`.
+- `NotificationSetting` (una sola fila, `id = 1`, con restricción CHECK): `workoutReminderEnabled`, `dailyChallengeReminderEnabled`, `quietHoursStart` (`21:00`), `quietHoursEnd` (`07:00`).
+- `ReminderLog` (clave `key`, `createdAt`): marcas únicas de «ya avisé» (`reminder:WORKOUT:<usuaria>:<fecha>`, `reminder:DAILY:<participación>:<fecha>`, `goal:<usuaria>:<lunes>`), que se purgan a los 60 días.
+
 # 8. API REST
 
 Prefijo general: /api/v1. Usar controladores NestJS, DTOs, Guards y servicios de dominio.
@@ -1407,6 +1436,33 @@ Las rutas estáticas (`templates`, `history`) se declaran antes que las de `:id`
 | POST       | /daily-challenges/:id/abandon                    | Usuaria | Abandonar la participación en curso                                                                  |
 | PUT        | /daily-challenges/:id/days/:dayNumber/complete   | Usuaria | Marcar un día (idempotente); 400 «Este día aún no está disponible» si `dayNumber > currentDay`        |
 | DELETE     | /daily-challenges/:id/days/:dayNumber/complete   | Usuaria | Desmarcar un día; 409 «El reto ya está completado» si ya terminó                                      |
+
+## Avisos push y por correo (HU-37)
+
+Las rutas de la Coach exigen rol Coach; las demás están disponibles para ambos roles y cada persona gestiona solo lo suyo. Todas las rutas estáticas van antes que las de `:id`.
+
+| **Método** | **Endpoint**                                   | **Rol**  | **Función**                                                                                                         |
+|------------|------------------------------------------------|----------|---------------------------------------------------------------------------------------------------------------------|
+| GET        | /notifications/push/public-key                 | Ambos    | `{ publicKey \| null, enabled }`; sin claves VAPID en el servidor, `enabled = false`                                |
+| POST       | /notifications/push/subscriptions              | Ambos    | Guardar suscripción `{ endpoint (https, ≤ 1000), keys: { p256dh, auth }, userAgent? }`; si el endpoint era de otra persona se reasigna; máximo 10 |
+| DELETE     | /notifications/push/subscriptions              | Ambos    | Quitar la suscripción propia `{ endpoint }` → `{ removed }`                                                          |
+| GET        | /notifications/preferences                     | Ambos    | `{ pushEnabled, emailEnabled, disabledTypes, reminderTime, consentAt, hasPushSubscription, availableTypes[] }`        |
+| PUT        | /notifications/preferences                     | Ambos    | Actualización parcial validada; registra o borra `consentAt` según los canales                                      |
+| POST       | /notifications/test                            | Ambos    | Encola un aviso de prueba por cada canal activo (3 por minuto); 400 si no hay canal activo                           |
+| GET        | /coach/notification-templates                  | Coach    | Todas las plantillas con texto vigente, texto por defecto, variables y si están personalizadas                       |
+| PUT        | /coach/notification-templates/:type            | Coach    | `{ title ≤ 80, body ≤ 500, active }`                                                                                 |
+| POST       | /coach/notification-templates/:type/reset      | Coach    | Vuelve a los textos por defecto                                                                                     |
+| GET        | /coach/notification-templates/:type/preview    | Coach    | Texto renderizado con datos de ejemplo                                                                              |
+| GET        | /coach/greetings                               | Coach    | Saludos en orden de rotación                                                                                        |
+| POST       | /coach/greetings                               | Coach    | `{ text ≤ 60, active?, sortOrder? }`                                                                                 |
+| PATCH      | /coach/greetings/:id                           | Coach    | Editar; 400 si desactiva el último activo                                                                           |
+| DELETE     | /coach/greetings/:id                           | Coach    | Borrar; 400 si es el último activo                                                                                  |
+| GET        | /coach/notification-settings                   | Coach    | `{ workoutReminderEnabled, dailyChallengeReminderEnabled, quietHoursStart, quietHoursEnd }`                          |
+| PUT        | /coach/notification-settings                   | Coach    | Actualización parcial                                                                                               |
+| GET        | /coach/notification-deliveries                 | Coach    | Bitácora paginada de envíos; filtros `status`, `channel`, `type`                                                    |
+| POST       | /coach/announcements                           | Coach    | `{ title ≤ 80, body ≤ 1000, audience: ALL \| GROUPS, groupIds? }` → `{ id, recipientCount }` (máx. 500 destinatarias) |
+| GET        | /coach/announcements                           | Coach    | Lista paginada con `recipientCount` y envíos por canal y estado                                                     |
+| GET        | /announcements/:id                             | Ambos    | Comunicado completo; 404 si la persona no fue destinataria                                                          |
 
 ## Estadísticas
 
@@ -1524,7 +1580,9 @@ export function YouTubePlayer({ videoId }: YouTubePlayerProps) {
 
 - MVP: centro interno de notificaciones.
 
-- Evolución: Web Push, recordatorios programados y alertas.
+- HU-37: Web Push (canal principal) y correo (respaldo) con cola de envíos, reintentos, recordatorios programados y comunicados (ver §4.9.1).
+
+- Evolución: otros canales (p. ej. WhatsApp) y alertas.
 
 # 10. Seguridad y protección de datos
 
@@ -1583,7 +1641,7 @@ export function YouTubePlayer({ videoId }: YouTubePlayerProps) {
   /challenges/:id
   /daily-challenges/:id
   /daily-challenges/history
-  /profile
+  /profile            (incluye la tarjeta «Notificaciones», ancla #notificaciones: push, correo, tipos, hora y prueba)
   /notifications
 ```
 
@@ -1626,11 +1684,26 @@ export function YouTubePlayer({ videoId }: YouTubePlayerProps) {
   /challenges/daily/:id/edit
   /statistics
   /messages
-  /settings
+  /inbox                       (bandeja propia de la Coach; la abre la campana)
+  /notifications               (HU-37: Comunicados)
+  /notifications/templates     (Plantillas)
+  /notifications/greetings     (Saludos)
+  /notifications/settings      (Ajustes: recordatorios y horario silencioso)
+  /notifications/history       (Historial de envíos)
+  /settings                    (incluye la tarjeta «Notificaciones» de la propia Coach)
 ```
+
+«Notificaciones» es un ítem del menú lateral con pestañas por enlace: Comunicados · Plantillas · Saludos · Ajustes · Historial.
 
 Las rutas estáticas `/challenges/daily/…` ganan sobre `/challenges/:id` por especificidad. «Retos» sigue activo en el menú lateral y la sección tiene las pestañas «Retos por fechas» y «Retos diarios».
 
+
+## 11.3. PWA y service worker (HU-37)
+
+- `manifest.webmanifest` (`display: standalone`, `lang: es`, íconos 192/512) y `sw.js` se sirven desde la raíz (`scope: /`). El service worker solo atiende `push`, `notificationclick` y `pushsubscriptionchange`; **no guarda nada en caché** a propósito (la app depende de cookies de sesión y datos en vivo, y un caché serviría versiones viejas tras un despliegue).
+- Se registra solo en producción (en desarrollo con `VITE_ENABLE_SW=true`). Al tocar un aviso se enfoca una ventana abierta y se navega a su ruta (solo del mismo origen) o se abre una nueva.
+- Si el navegador cambia la suscripción (`pushsubscriptionchange`) el worker avisa a las ventanas abiertas y la app la vuelve a registrar al abrirse (`useSyncPushSubscription`); si no hay ventana abierta se re-sincroniza en la siguiente apertura.
+- iPhone/iPad: Web Push solo funciona con la app agregada a la pantalla de inicio (iOS 16.4+); la tarjeta de preferencias muestra las instrucciones y bloquea el botón mientras no sea así.
 
 Todas las rutas requieren autenticación y autorización. El backend siempre valida permisos.
 
@@ -1993,6 +2066,10 @@ Estas decisiones no están aprobadas todavía y deben cerrarse antes de implemen
 | Grupos                       | Fan-out a asignaciones individuales al asignar; los nuevos integrantes no heredan asignaciones pasadas.                       | Sin tabla de asignaciones por grupo: cada usuaria tiene su fila.  |
 | Retos diarios                | El día 1 es el día en que la usuaria empieza (fecha local); puede ponerse al día con días anteriores; no puede adelantarse.     | `currentDay` calculado en backend con su zona horaria; `startedOn` es fecha local. |
 | Publicación programada     | Publicación programada evaluada al leer (sin tareas programadas); la hora se interpreta en la zona de la Coach.               | Columna `Workout.publishAt`; sin cron ni colas.                   |
+| Canal de avisos externos   | Web Push como canal principal y correo como respaldo. WhatsApp descartado por ahora: costo por conversación y plantillas aprobadas por Meta. | `NotificationChannel` admite sumar otro canal con un sender nuevo en el worker. |
+| Cola de envíos             | Cola en base de datos (outbox) con worker en el proceso de la API, bloqueo consultivo de Postgres y `FOR UPDATE SKIP LOCKED`; sin Redis ni servicio aparte. | Una sola réplica de la API (o `NOTIFICATIONS_WORKER=off` en las demás); `dedupeKey` evita duplicados. |
+| Horario silencioso         | Sin push ni correo entre 21:00 y 07:00 (editable por la Coach) en la zona horaria de cada usuaria; el aviso se pospone, no se pierde. | La notificación interna se crea siempre de inmediato.             |
+| Consentimiento de avisos   | Todo apagado por defecto; la persona activa cada canal y puede apagar tipos de aviso.                                          | `NotificationPreference.consentAt` guarda la fecha del consentimiento. |
 
 ## 17.1. Recomendaciones iniciales (no decisiones confirmadas)
 
