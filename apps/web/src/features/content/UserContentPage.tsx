@@ -9,6 +9,7 @@ import { AppCard } from '@/components/ui/AppCard';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
+import { useSession } from '@/features/auth/SessionProvider';
 import { userRoutes } from '@/app/routes';
 import { cn } from '@/utils/cn';
 import { contentApi } from './contentApi';
@@ -19,6 +20,9 @@ const LIMIT = 12;
 
 /** Contenido publicado por la Coach (recetas, tips, técnica, videos). */
 export function UserContentPage() {
+  const { user } = useSession();
+  // HU-38: la categoría Nutrición solo existe para quien tiene el adicional (el backend también la oculta).
+  const categories = Object.values(ContentCategory).filter((c) => c !== ContentCategory.NUTRITION || user?.nutritionEnabled !== false);
   const [category, setCategory] = useState<'' | ContentCategory>('');
   const [page, setPage] = useState(1);
   const params = { page, limit: LIMIT, category: category || undefined };
@@ -35,7 +39,7 @@ export function UserContentPage() {
       <h1>Contenido</h1>
       <div role="group" aria-label="Categorías" className="flex gap-1 overflow-x-auto">
         <button type="button" aria-pressed={category === ''} className={chip(category === '')} onClick={() => { setCategory(''); setPage(1); }}>Todo</button>
-        {Object.values(ContentCategory).map((c) => (
+        {categories.map((c) => (
           <button key={c} type="button" aria-pressed={category === c} className={chip(category === c)} onClick={() => { setCategory(c); setPage(1); }}>
             {CONTENT_CATEGORY_LABEL[c]}
           </button>

@@ -152,8 +152,8 @@ describe('NutritionPlansService · asignación (HU-12)', () => {
     const { service, prisma, tx } = setup();
     prisma.nutritionPlanVersion.findFirst.mockResolvedValue(published);
     prisma.user.findMany.mockResolvedValue([
-      { id: 'ok', status: 'ACTIVE', timezone: 'America/Bogota' },
-      { id: 'sus', status: 'SUSPENDED', timezone: 'America/Bogota' },
+      { id: 'ok', status: 'ACTIVE', timezone: 'America/Bogota', nutritionEnabled: true },
+      { id: 'sus', status: 'SUSPENDED', timezone: 'America/Bogota', nutritionEnabled: true },
     ]);
     tx.nutritionPlanAssignment.create.mockResolvedValue(assignRow({ userId: 'ok' }));
     const r = await service.assign('c1', 'p1', input({ userIds: ['ok', 'sus', 'nadie'] }));
@@ -165,10 +165,34 @@ describe('NutritionPlansService · asignación (HU-12)', () => {
     expect(past.skipped[0]!.reason).toContain('pasó');
   });
 
+  it('HU-38: omite a quien no tiene Nutrición activada, con motivo, y no le avisa', async () => {
+    const { service, prisma, tx, notifications } = setup();
+    prisma.nutritionPlanVersion.findFirst.mockResolvedValue({ ...published, plan: { isActive: true, name: 'Plan' } });
+    prisma.user.findMany.mockResolvedValue([
+      { id: 'ok', status: 'ACTIVE', timezone: 'America/Bogota', nutritionEnabled: true },
+      { id: 'off', status: 'ACTIVE', timezone: 'America/Bogota', nutritionEnabled: false },
+    ]);
+    tx.nutritionPlanAssignment.create.mockResolvedValue(assignRow({ userId: 'ok' }));
+    const r = await service.assign('c1', 'p1', input({ userIds: ['ok', 'off'] }));
+    expect(r.created).toHaveLength(1);
+    expect(r.skipped).toEqual([{ userId: 'off', reason: 'No tiene Nutrición activada' }]);
+    expect(tx.nutritionPlanAssignment.create).toHaveBeenCalledTimes(1);
+    expect(notifications.notify.mock.calls[0][0].map((n: any) => n.userId)).toEqual(['ok']);
+
+    // Si solo hay usuarias sin Nutrición no se crea ni se notifica nada.
+    tx.nutritionPlanAssignment.create.mockClear();
+    notifications.notify.mockClear();
+    const none = await service.assign('c1', 'p1', input({ userIds: ['off'] }));
+    expect(none.created).toEqual([]);
+    expect(none.skipped).toEqual([{ userId: 'off', reason: 'No tiene Nutrición activada' }]);
+    expect(tx.nutritionPlanAssignment.create).not.toHaveBeenCalled();
+    expect(notifications.notify).not.toHaveBeenCalled();
+  });
+
   it('al reemplazar: la activa que ya empezó termina el día anterior y la futura se descarta', async () => {
     const { service, prisma, tx } = setup();
     prisma.nutritionPlanVersion.findFirst.mockResolvedValue(published);
-    prisma.user.findMany.mockResolvedValue([{ id: 'u1', status: 'ACTIVE', timezone: 'America/Bogota' }]);
+    prisma.user.findMany.mockResolvedValue([{ id: 'u1', status: 'ACTIVE', timezone: 'America/Bogota', nutritionEnabled: true }]);
     tx.nutritionPlanAssignment.findMany.mockResolvedValue([
       { id: 'old-started', startDate: new Date('2026-11-01T00:00:00Z') },
       { id: 'old-future', startDate: new Date('3000-01-01T00:00:00Z') },
@@ -185,7 +209,7 @@ describe('NutritionPlansService · asignación (HU-12)', () => {
   it('usa transacción serializable y traduce el conflicto de concurrencia a 409', async () => {
     const { service, prisma } = setup();
     prisma.nutritionPlanVersion.findFirst.mockResolvedValue(published);
-    prisma.user.findMany.mockResolvedValue([{ id: 'u1', status: 'ACTIVE', timezone: 'America/Bogota' }]);
+    prisma.user.findMany.mockResolvedValue([{ id: 'u1', status: 'ACTIVE', timezone: 'America/Bogota', nutritionEnabled: true }]);
     prisma.$transaction.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('conflict', { code: 'P2034', clientVersion: 'x' }));
     await expect(service.assign('c1', 'p1', input())).rejects.toBeInstanceOf(ConflictException);
 
@@ -218,7 +242,7 @@ describe('NutritionPlansService · notificaciones (HU-25)', () => {
   it('asignar un plan avisa a cada usuaria asignada, en la misma transacción', async () => {
     const { service, prisma, tx, notifications } = setup();
     prisma.nutritionPlanVersion.findFirst.mockResolvedValue({ ...published, plan: { isActive: true, name: 'Definición' } });
-    prisma.user.findMany.mockResolvedValue([{ id: 'ok', status: 'ACTIVE', timezone: 'America/Bogota' }]);
+    prisma.user.findMany.mockResolvedValue([{ id: 'ok', status: 'ACTIVE', timezone: 'America/Bogota', nutritionEnabled: true }]);
     tx.nutritionPlanAssignment.create.mockResolvedValue(assignRow({ userId: 'ok' }));
     await service.assign('c1', 'p1', input({ userIds: ['ok'] }));
     const [entries, db] = notifications.notify.mock.calls[0];

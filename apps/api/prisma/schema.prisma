@@ -180,6 +180,8 @@ model User {
   weeklyGoal      Int        @default(3)
   // Suposición (HU-28): fecha en que aceptó la política de privacidad y el uso de fotos.
   privacyConsentAt DateTime?
+  // HU-38: Nutrición es un adicional que la Coach activa por usuaria. Desactivarlo nunca borra datos.
+  nutritionEnabled Boolean   @default(false)
   createdAt       DateTime   @default(now())
   updatedAt       DateTime   @updatedAt
 

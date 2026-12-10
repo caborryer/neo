@@ -13,4 +13,6 @@ export interface AuthUser {
   accessExpiresAt: string | null;
   /** Cuándo aceptó la política de privacidad y el uso de fotos (HU-28). null = aún no. */
   privacyConsentAt: string | null;
+  /** HU-38: Nutrición es un adicional que la Coach activa por usuaria. */
+  nutritionEnabled: boolean;
 }

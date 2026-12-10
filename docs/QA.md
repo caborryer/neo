@@ -126,3 +126,18 @@ Requiere VAPID configurado en el servidor y HTTPS. La entrega real de push no se
 - [ ] La usuaria abre el comunicado desde la bandeja (se ve el texto completo en un diálogo) y desde el push.
 - [ ] Coach → Plantillas: editar texto, insertar variables con las etiquetas, vista previa, desactivar y «Restablecer texto original». Saludos: agregar, editar y eliminar; no deja desactivar ni eliminar el último activo. Ajustes: recordatorios y horario silencioso. Historial: filtros por estado, canal y tipo, paginación y error truncado.
 - [ ] Tras un despliegue, `sw.js` se actualiza (sin caché largo) y la app instalada sigue recibiendo avisos.
+
+## Nutrición como adicional (HU-38 · U/C)
+
+La migración deja `nutritionEnabled = false` a todas las usuarias existentes (decisión de producto): al desplegar, nadie conserva Nutrición hasta que la Coach la active.
+
+- [ ] Usuaria sin Nutrición: el menú no muestra «Nutrición» (móvil y escritorio); el Inicio no muestra la tarjeta «Alimentación»; /app/nutrition/my-plan, /diary y /schedules muestran «Nutrición es un adicional» con botón a Mensajes e Inicio.
+- [ ] Usuaria sin Nutrición: Perfil → Notificaciones no ofrece «Plan de alimentación» ni «Comidas revisadas»; Contenido no ofrece la categoría Nutrición ni lista esos artículos.
+- [ ] Llamar a la API de nutrición sin el adicional responde 403 con `code: NUTRITION_NOT_ENABLED` y el mensaje «Tu Coach aún no ha activado Nutrición para tu cuenta.».
+- [ ] Coach → Usuarias: columna «Nutrición» (Activa / —), filtro «Con nutrición / Sin nutrición», casillas por fila y por página, barra con «Activar nutrición», «Quitar nutrición» y «Limpiar selección» (también en móvil); el mensaje dice «Nutrición activada para N usuarias.».
+- [ ] Coach → ficha de la usuaria: tarjeta «Nutrición (adicional)» con interruptor; al apagarlo, sus planes, asignaciones y registros siguen en el historial y reaparecen al volver a activarlo.
+- [ ] Coach → Crear usuaria: casilla «Activar Nutrición (adicional)» desmarcada por defecto; marcada, la usuaria entra con Nutrición.
+- [ ] Coach → detalle de grupo: «Activar nutrición para el grupo» / «Quitar nutrición al grupo» piden confirmación y muestran cuántas usuarias cambiaron.
+- [ ] Asignar plan: las usuarias sin Nutrición aparecen deshabilitadas con «Sin Nutrición» y enlace a su ficha; si el servidor recibe una, la omite con «No tiene Nutrición activada» y no le avisa.
+- [ ] Una usuaria con la sesión abierta a quien la Coach le quita Nutrición ve la pantalla de bloqueo al siguiente intento de usar el módulo (sin cerrar sesión).
+- [ ] Coach → Alertas: una usuaria sin Nutrición nunca aparece con «Sin registrar comidas».

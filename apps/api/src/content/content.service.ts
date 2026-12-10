@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, UserRole } from '@prisma/client';
+import { ContentCategory, Prisma, UserRole } from '@prisma/client';
 import type { ApiList, ContentDto } from '@neo/shared-types';
 import { contentCompletenessIssue, type CreateContentInput, type ListContentQuery, type UpdateContentInput } from '@neo/validation';
 import { AuditService } from '../audit/audit.service';
@@ -8,6 +8,9 @@ import { PrismaService } from '../database/prisma.service';
 import { toContentDto } from './content.mapper';
 
 type Db = Prisma.TransactionClient;
+
+/** HU-38: una usuaria sin Nutrición activada no ve contenido de esa categoría. */
+const hidesNutrition = (user: AuthenticatedUser) => user.role === UserRole.USER && !user.nutritionEnabled;
 
 @Injectable()
 export class ContentService {
@@ -93,6 +96,8 @@ export class ContentService {
     if (user.role === UserRole.USER) where.published = true;
     else if (query.published) where.published = query.published === 'true';
     if (query.category) where.category = query.category;
+    // HU-38: el contenido de Nutrición solo lo ve quien tiene el adicional (la Coach siempre).
+    if (hidesNutrition(user)) where.AND = [{ category: { not: ContentCategory.NUTRITION } }];
     if (query.type) where.type = query.type;
     if (query.search) where.title = { contains: query.search, mode: 'insensitive' };
 
@@ -114,6 +119,7 @@ export class ContentService {
   async get(user: AuthenticatedUser, id: string): Promise<ContentDto> {
     const where: Prisma.ContentWhereInput = { id };
     if (user.role === UserRole.USER) where.published = true;
+    if (hidesNutrition(user)) where.AND = [{ category: { not: ContentCategory.NUTRITION } }];
     const content = await this.prisma.content.findFirst({ where });
     // 404 también si es un borrador y quien consulta es una usuaria (RNF-19).
     if (!content) throw new NotFoundException('Contenido no encontrado');

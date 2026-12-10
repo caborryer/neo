@@ -389,6 +389,18 @@ describe('vista 360 de una usuaria (HU-08, HU-26, HU-27)', () => {
     expect(wk.query.get('userId')).toBe(UID);
   });
 
+  it('HU-38: con Nutrición desactivada avisa en la tarjeta de planes y conserva el historial', async () => {
+    const note = 'Nutrición está desactivada para esta usuaria: no ve sus planes ni su diario.';
+    mockApi(coach, handler);
+    const first = renderWithProviders(<UserOverview userId={UID} userName="Ana Ruiz" timezone="America/Bogota" nutritionEnabled={false} />);
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Definición' })).toBeInTheDocument();
+    first.unmount();
+    renderWithProviders(<UserOverview userId={UID} userName="Ana Ruiz" timezone="America/Bogota" nutritionEnabled />);
+    await screen.findByRole('link', { name: 'Definición' });
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
   it('sin alertas lo dice y permite igualmente registrar seguimiento', async () => {
     mockApi(coach, (c) => (c.path === `/coach/users/${UID}/statistics` ? json({ data: stats({ risk: [], followUps: [] }) }) : handler(c)));
     renderWithProviders(<UserOverview userId={UID} userName="Ana Ruiz" timezone="America/Bogota" />);

@@ -12,4 +12,6 @@ export interface AuthenticatedUser {
   avatarAssetId: string | null;
   accessExpiresAt: Date | null;
   privacyConsentAt: Date | null;
+  /** HU-38: la Coach activó el adicional de Nutrición para esta usuaria. */
+  nutritionEnabled: boolean;
 }

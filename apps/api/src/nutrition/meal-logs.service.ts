@@ -155,16 +155,20 @@ export class MealLogsService {
       }
       await this.audit.record({ actorId: coach.id, action: 'MEAL_LOG_REVIEWED', resource: 'MealLog', resourceId: id, metadata: { status: input.status } }, tx);
       const row = await tx.mealLog.findUniqueOrThrow({ where: { id }, include: mealLogInclude });
-      await this.notifications.notify(
-        {
-          userId: row.userId,
-          type: NotificationType.MEAL_LOG_REVIEWED,
-          title: input.status === MealLogStatus.REVIEWED ? 'Tu registro fue aprobado' : 'Tu Coach pidió cambios en un registro',
-          message: input.comment ? input.comment.slice(0, 200) : 'Entra a tu diario para ver la revisión.',
-          data: { mealLogId: id },
-        },
-        tx,
-      );
+      // HU-38: la Coach aún puede revisar registros antiguos, pero sin Nutrición activada no se avisa a la usuaria.
+      const owner = await tx.user.findUnique({ where: { id: row.userId }, select: { nutritionEnabled: true } });
+      if (owner?.nutritionEnabled) {
+        await this.notifications.notify(
+          {
+            userId: row.userId,
+            type: NotificationType.MEAL_LOG_REVIEWED,
+            title: input.status === MealLogStatus.REVIEWED ? 'Tu registro fue aprobado' : 'Tu Coach pidió cambios en un registro',
+            message: input.comment ? input.comment.slice(0, 200) : 'Entra a tu diario para ver la revisión.',
+            data: { mealLogId: id },
+          },
+          tx,
+        );
+      }
       return toMealLogDto(row);
     });
   }

@@ -90,7 +90,8 @@ export interface UserDashboardDto {
   next: AssignmentDto | null;
   /** Ya completó o registró algo hoy. */
   todayDone: boolean;
-  nutrition: { planName: string | null; plannedMealsToday: number; loggedToday: number };
+  /** HU-38: null cuando la Coach no ha activado Nutrición para la usuaria. */
+  nutrition: { planName: string | null; plannedMealsToday: number; loggedToday: number } | null;
   unreadNotifications: number;
 }
 

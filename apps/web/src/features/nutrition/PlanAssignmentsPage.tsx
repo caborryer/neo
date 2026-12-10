@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { UserStatus } from '@neo/shared-types';
 import { createPlanAssignmentSchema } from '@neo/validation';
+import { AppBadge } from '@/components/ui/AppBadge';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
 import { AppInput } from '@/components/ui/AppInput';
@@ -113,11 +114,20 @@ export function PlanAssignmentsPage() {
               ) : (
                 <ul className="grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
                   {users.data.data.map((u) => (
-                    <li key={u.id}>
-                      <label className="flex min-h-11 items-center gap-2 rounded-neo-input px-2 text-sm hover:bg-neo-neutral">
-                        <input type="checkbox" className="size-4" checked={selected.includes(u.id)} onChange={() => toggle(u.id)} />
+                    <li key={u.id} className="flex flex-wrap items-center gap-x-2 rounded-neo-input px-2">
+                      {/* HU-38: sin el adicional no se puede asignar; el servidor sigue siendo la fuente de verdad (la omite con motivo). */}
+                      <label className={`flex min-h-11 items-center gap-2 text-sm ${u.nutritionEnabled ? '' : 'text-neo-muted'}`}>
+                        <input type="checkbox" className="size-4" disabled={!u.nutritionEnabled} checked={u.nutritionEnabled && selected.includes(u.id)} onChange={() => toggle(u.id)} />
                         {u.firstName} {u.lastName}
                       </label>
+                      {!u.nutritionEnabled && (
+                        <>
+                          <AppBadge>Sin Nutrición</AppBadge>
+                          <Link to={coachRoutes.user(u.id)} className="text-xs font-medium text-neo-primary-dark hover:underline" aria-label={`Activar Nutrición para ${u.firstName} ${u.lastName} desde su ficha`}>
+                            Activar desde su ficha
+                          </Link>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>

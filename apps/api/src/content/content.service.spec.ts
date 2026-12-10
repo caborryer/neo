@@ -19,7 +19,8 @@ function setup() {
   return { service: new ContentService(prisma, audit), prisma, tx, audit };
 }
 const coach: any = { id: 'c1', role: 'COACH' };
-const member: any = { id: 'u1', role: 'USER' };
+const member: any = { id: 'u1', role: 'USER', nutritionEnabled: true };
+const memberNoNutrition: any = { id: 'u2', role: 'USER', nutritionEnabled: false };
 const q = (over: object = {}) => ({ page: 1, limit: 10, sortOrder: 'desc', ...over }) as any;
 
 describe('ContentService (HU-33)', () => {
@@ -94,6 +95,27 @@ describe('ContentService (HU-33)', () => {
     const { service, prisma } = setup();
     await service.list(member, q({ published: 'false' }));
     expect(prisma.content.findMany.mock.calls[0][0].where).toEqual({ published: true });
+  });
+
+  it('HU-38: sin Nutrición activada se oculta la categoría NUTRITION; con ella o siendo Coach no', async () => {
+    const { service, prisma } = setup();
+    await service.list(memberNoNutrition, q());
+    expect(prisma.content.findMany.mock.calls[0][0].where).toEqual({ published: true, AND: [{ category: { not: 'NUTRITION' } }] });
+    expect(prisma.content.count.mock.calls[0][0].where).toEqual({ published: true, AND: [{ category: { not: 'NUTRITION' } }] });
+    // Pedir explícitamente la categoría no la destapa: se combina con el filtro.
+    await service.list(memberNoNutrition, q({ category: 'NUTRITION' }));
+    expect(prisma.content.findMany.mock.calls[1][0].where).toEqual({ published: true, category: 'NUTRITION', AND: [{ category: { not: 'NUTRITION' } }] });
+    await service.list(member, q());
+    expect(prisma.content.findMany.mock.calls[2][0].where).toEqual({ published: true });
+    await service.list(coach, q());
+    expect(prisma.content.findMany.mock.calls[3][0].where).toEqual({});
+  });
+
+  it('HU-38: el detalle de contenido de Nutrición responde 404 a quien no la tiene', async () => {
+    const { service, prisma } = setup();
+    prisma.content.findFirst.mockResolvedValue(null);
+    await expect(service.get(memberNoNutrition, 'k1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.content.findFirst.mock.calls[0][0].where).toEqual({ id: 'k1', published: true, AND: [{ category: { not: 'NUTRITION' } }] });
   });
 
   it('lista lo más reciente primero', async () => {

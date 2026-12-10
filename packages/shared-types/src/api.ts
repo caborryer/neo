@@ -25,5 +25,7 @@ export interface ApiErrorBody {
   statusCode: number;
   message: string;
   error: string;
+  /** Código de máquina opcional para errores que el cliente distingue (p. ej. NUTRITION_NOT_ENABLED). */
+  code?: string;
   details?: ApiErrorDetail[];
 }

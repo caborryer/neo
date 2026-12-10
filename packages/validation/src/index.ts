@@ -75,6 +75,8 @@ export const createUserSchema = z.object({
     .date()
     .refine((d) => d.getTime() > Date.now(), 'La fecha de expiración debe ser futura')
     .optional(),
+  /** HU-38: Nutrición es un adicional; por defecto apagado. */
+  nutritionEnabled: z.boolean().default(false),
 });
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 
@@ -123,6 +125,8 @@ export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
 export const listUsersQuerySchema = paginationQuerySchema.extend({
   status: z.nativeEnum(UserStatus).optional(),
+  /** HU-38: filtra por el adicional de Nutrición. */
+  nutrition: z.enum(['enabled', 'disabled']).optional(),
 });
 export type ListUsersQuery = z.infer<typeof listUsersQuerySchema>;
 
@@ -393,6 +397,19 @@ export const createPlanAssignmentSchema = z
   })
   .refine((v) => !v.endDate || v.endDate >= v.startDate, { path: ['endDate'], message: 'La fecha final no puede ser anterior al inicio' });
 export type CreatePlanAssignmentInput = z.output<typeof createPlanAssignmentSchema>;
+
+/** HU-38: la Coach activa o quita Nutrición a usuarias (por id y/o por grupo). Nunca borra datos. */
+export const setNutritionAccessSchema = z
+  .object({
+    enabled: z.boolean({ error: 'Indica si se activa o se quita Nutrición' }),
+    userIds: z.array(z.string().uuid('Usuaria inválida')).max(500, 'Máximo 500 usuarias por solicitud').optional(),
+    groupIds: z.array(z.string().uuid('Grupo inválido')).max(50, 'Máximo 50 grupos por solicitud').optional(),
+  })
+  .refine((v) => (v.userIds?.length ?? 0) > 0 || (v.groupIds?.length ?? 0) > 0, {
+    path: ['userIds'],
+    message: 'Selecciona al menos una usuaria o un grupo',
+  });
+export type SetNutritionAccessInput = z.output<typeof setNutritionAccessSchema>;
 
 export const myPlanQuerySchema = z.object({ date: dateOnlySchema.optional() });
 export type MyPlanQuery = z.output<typeof myPlanQuerySchema>;

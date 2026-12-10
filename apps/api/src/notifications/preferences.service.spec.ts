@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { PreferencesService } from './preferences.service';
 
-const user: any = { id: 'u1', role: 'USER' };
+const user: any = { id: 'u1', role: 'USER', nutritionEnabled: true };
+const userNoNutrition: any = { id: 'u1', role: 'USER', nutritionEnabled: false };
 const coach: any = { id: 'c1', role: 'COACH' };
 const row = (over: object = {}) => ({ userId: 'u1', pushEnabled: false, emailEnabled: false, consentAt: null, disabledTypes: [], reminderTime: '07:00', ...over });
 const ep = (n: number) => `https://push.example.com/${n}`;
@@ -29,6 +30,26 @@ describe('PreferencesService.get / clave pública (HU-37)', () => {
     expect(labels).toEqual(expect.arrayContaining(['Entrenamientos asignados', 'Cambios de entrenamiento', 'Nuevos retos', 'Recordatorio de entrenamiento', 'Recordatorio del reto diario', 'Comunicados', 'Mensajes de tu Coach']));
     expect(dto.availableTypes.map((t) => t.group)).toEqual(expect.arrayContaining(['Logros y metas', 'Plan de alimentación']));
     expect((await service.get(coach)).availableTypes.map((t) => t.type)).toEqual(['NEW_MESSAGE', 'FEEDBACK_RECEIVED', 'MEAL_LOG_PENDING_REVIEW']);
+  });
+
+  it('HU-38: sin Nutrición activada se ocultan los avisos de Plan de alimentación', async () => {
+    const { service, prisma } = setup();
+    prisma.notificationPreference.findUnique.mockResolvedValue(row({ disabledTypes: ['MEAL_LOG_REVIEWED', 'WORKOUT_ASSIGNED'] }));
+    const dto = await service.get(userNoNutrition);
+    const types = dto.availableTypes.map((t) => t.type);
+    expect(types).not.toContain('NUTRITION_PLAN_ASSIGNED');
+    expect(types).not.toContain('MEAL_LOG_REVIEWED');
+    expect(types).toContain('WORKOUT_ASSIGNED');
+    expect(dto.availableTypes.map((t) => t.group)).not.toContain('Plan de alimentación');
+    expect(dto.disabledTypes).toEqual(['WORKOUT_ASSIGNED']);
+    expect((await service.get(coach)).availableTypes).toHaveLength(3);
+  });
+
+  it('HU-38: al guardar sin Nutrición se conservan las preferencias de nutrición ya almacenadas', async () => {
+    const { service, prisma } = setup();
+    prisma.notificationPreference.findUnique.mockResolvedValue(row({ disabledTypes: ['MEAL_LOG_REVIEWED'] }));
+    await service.update(userNoNutrition, { disabledTypes: ['WORKOUT_ASSIGNED', 'NUTRITION_PLAN_ASSIGNED'] as any });
+    expect(prisma.notificationPreference.upsert.mock.calls[0][0].update.disabledTypes).toEqual(['WORKOUT_ASSIGNED', 'MEAL_LOG_REVIEWED']);
   });
 
   it('public-key: con y sin VAPID', () => {

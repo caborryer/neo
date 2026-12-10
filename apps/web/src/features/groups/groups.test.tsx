@@ -22,8 +22,8 @@ const summary = (over: Partial<GroupSummaryDto> = {}): GroupSummaryDto => ({
 const detail = (over: Partial<GroupDetailDto> = {}): GroupDetailDto => ({
   ...summary(),
   members: [
-    { id: U1, firstName: 'Ana', lastName: 'Ruiz', email: 'ana@neo.co', status: 'ACTIVE' as GroupDetailDto['members'][number]['status'] },
-    { id: U2, firstName: 'Bea', lastName: 'Paz', email: 'bea@neo.co', status: 'SUSPENDED' as GroupDetailDto['members'][number]['status'] },
+    { id: U1, firstName: 'Ana', lastName: 'Ruiz', email: 'ana@neo.co', status: 'ACTIVE' as GroupDetailDto['members'][number]['status'], nutritionEnabled: true },
+    { id: U2, firstName: 'Bea', lastName: 'Paz', email: 'bea@neo.co', status: 'SUSPENDED' as GroupDetailDto['members'][number]['status'], nutritionEnabled: false },
   ],
   ...over,
 });
@@ -181,6 +181,8 @@ describe('GroupDetailPage (HU-34)', () => {
     expect(screen.getByText('Salidas de domingo')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ana Ruiz' })).toHaveAttribute('href', `/coach/users/${U1}`);
     expect(screen.getByText('Suspendida')).toBeInTheDocument();
+    // HU-38: solo Ana (con el adicional) lleva la insignia de Nutrición.
+    expect(screen.getAllByText('Nutrición').filter((el) => el.closest('li'))).toHaveLength(1);
     expect(screen.getByRole('link', { name: /Grupos/ })).toHaveAttribute('href', '/coach/users/groups');
   });
 

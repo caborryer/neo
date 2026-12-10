@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { PasswordTokenPurpose, Prisma, UserRole, UserStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 import type { ApiList } from '@neo/shared-types';
-import type { CreateUserInput, ListUsersQuery, UpdateProfileInput, UpdateUserInput } from '@neo/validation';
+import type { CreateUserInput, ListUsersQuery, SetNutritionAccessInput, UpdateProfileInput, UpdateUserInput } from '@neo/validation';
 import { AuditService } from '../audit/audit.service';
 import { PasswordTokenService } from '../auth/password-token.service';
 import { generateToken } from '../auth/token.util';
@@ -23,6 +23,7 @@ const userSelect = {
   weeklyGoal: true,
   accessExpiresAt: true,
   activatedAt: true,
+  nutritionEnabled: true,
   createdAt: true,
 } satisfies Prisma.UserSelect;
 
@@ -54,6 +55,7 @@ export class UsersService {
             email: input.email,
             timezone: input.timezone,
             accessExpiresAt: input.accessExpiresAt ?? null,
+            nutritionEnabled: input.nutritionEnabled ?? false,
             passwordHash,
             role: UserRole.USER,
             status: UserStatus.PENDING,
@@ -84,6 +86,7 @@ export class UsersService {
   async list(query: ListUsersQuery): Promise<ApiList<UserSummary>> {
     const where: Prisma.UserWhereInput = { role: UserRole.USER };
     if (query.status) where.status = query.status;
+    if (query.nutrition) where.nutritionEnabled = query.nutrition === 'enabled';
     if (query.search) {
       where.OR = [
         { firstName: { contains: query.search, mode: 'insensitive' } },
@@ -126,6 +129,42 @@ export class UsersService {
         tx,
       );
       return user;
+    });
+  }
+
+  /**
+   * HU-38: activa o quita el adicional de Nutrición a varias usuarias a la vez (por id y/o por grupo).
+   * Solo cambia la bandera: nunca borra planes, asignaciones, registros ni horarios. Los ids o grupos
+   * desconocidos dan 404 (igual que las asignaciones por grupo) y todo ocurre en una transacción.
+   */
+  async setNutritionAccess(actorId: string, input: SetNutritionAccessInput): Promise<{ updated: number; userIds: string[] }> {
+    const requested = [...new Set(input.userIds ?? [])];
+    const groupIds = [...new Set(input.groupIds ?? [])];
+    return this.prisma.$transaction(async (tx) => {
+      const ids = new Set(requested);
+      if (groupIds.length > 0) {
+        const groups = await tx.userGroup.findMany({ where: { id: { in: groupIds } }, select: { id: true, members: { select: { userId: true } } } });
+        if (groups.length !== groupIds.length) throw new NotFoundException('Grupo no encontrado');
+        for (const g of groups) for (const m of g.members) ids.add(m.userId);
+        if (ids.size === 0) throw new BadRequestException('Los grupos seleccionados no tienen integrantes');
+      }
+      const users = await tx.user.findMany({ where: { id: { in: [...ids] }, role: UserRole.USER }, select: { id: true } });
+      // Ids sueltos que no son usuarias: 404. Las integrantes de un grupo ya son usuarias por construcción.
+      const found = new Set(users.map((u) => u.id));
+      if (requested.some((id) => !found.has(id))) throw new NotFoundException('Usuaria no encontrada');
+      const userIds = users.map((u) => u.id);
+      const result = await tx.user.updateMany({ where: { id: { in: userIds }, role: UserRole.USER }, data: { nutritionEnabled: input.enabled } });
+      await this.audit.record(
+        {
+          actorId,
+          action: input.enabled ? 'NUTRITION_ENABLED' : 'NUTRITION_DISABLED',
+          resource: 'User',
+          resourceId: userIds.length === 1 ? userIds[0] : null,
+          metadata: { count: result.count, userIds, groupIds },
+        },
+        tx,
+      );
+      return { updated: result.count, userIds };
     });
   }
 

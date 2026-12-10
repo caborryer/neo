@@ -9,7 +9,7 @@ import type { UserSummary } from './usersApi';
 
 const mk = (over: Partial<UserSummary> = {}): UserSummary => ({
   id: '11111111-1111-4111-8111-111111111111', firstName: 'Ana', lastName: 'Ruiz', email: 'ana@neo.co', status: 'ACTIVE' as UserSummary['status'],
-  timezone: 'America/Bogota', weeklyGoal: 3, accessExpiresAt: null, activatedAt: '2026-11-01T10:00:00.000Z', createdAt: '2026-10-30T10:00:00.000Z', ...over,
+  timezone: 'America/Bogota', weeklyGoal: 3, accessExpiresAt: null, activatedAt: '2026-11-01T10:00:00.000Z', nutritionEnabled: false, createdAt: '2026-10-30T10:00:00.000Z', ...over,
 });
 const list = (data: UserSummary[], total = data.length) => json({ data, meta: { page: 1, limit: 10, total, totalPages: Math.max(1, Math.ceil(total / 10)) } });
 

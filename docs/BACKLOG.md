@@ -21,6 +21,7 @@ Detalle completo (criterios Gherkin, casos borde) en el documento de Claude: <ht
 | 10 | Publicación programada de clases (posterior al MVP) | — | — |
 | 11 | Retos diarios de N días (posterior al MVP) | — | — |
 | 12 | Notificaciones push y por correo (posterior al MVP) | — | — |
+| 13 | Nutrición como adicional por usuaria (posterior al MVP) | — | — |
 
 ## Historias
 
@@ -63,6 +64,7 @@ Detalle completo (criterios Gherkin, casos borde) en el documento de Claude: <ht
 | HU-35 | Programar la publicación de una clase | C03 | Media | 10 | Hecha (Fase 10) |
 | HU-36 | Retos diarios de N días (p. ej. plancha 30 días) | U07 / C08 | Media | 11 | Hecha (Fase 11) |
 | HU-37 | Notificaciones push y por correo con el tono de la comunidad | U / C | Media | 12 | Hecha (Fase 12) |
+| HU-38 | Nutrición como adicional que la Coach activa por usuaria | U / C | Media | 13 | Hecha (Fase 13) |
 
 ## Correcciones
 

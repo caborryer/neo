@@ -57,6 +57,7 @@ export class JwtAuthGuard implements CanActivate {
       avatarAssetId: user.avatarAssetId,
       accessExpiresAt: user.accessExpiresAt,
       privacyConsentAt: user.privacyConsentAt,
+      nutritionEnabled: user.nutritionEnabled,
     };
     return true;
   }

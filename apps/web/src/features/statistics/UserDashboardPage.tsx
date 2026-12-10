@@ -107,24 +107,27 @@ export function UserDashboardPage() {
         )}
       </section>
 
-      <AppCard title="Alimentación">
-        {nutrition.planName ? (
-          <div className="flex flex-col gap-2 text-sm">
-            <p className="flex items-center gap-2 font-medium"><Utensils className="size-4 text-neo-muted" aria-hidden="true" /> {nutrition.planName}</p>
-            <p className="text-neo-muted">
-              {nutrition.plannedMealsToday > 0
-                ? `Hoy: ${nutrition.loggedToday} de ${nutrition.plannedMealsToday} comidas registradas.`
-                : `Hoy no tienes comidas en tu plan. Registradas: ${nutrition.loggedToday}.`}
-            </p>
-            <div className="flex gap-4">
-              <Link to={userRoutes.nutritionPlan} className="font-medium text-neo-primary-dark hover:underline">Ver mi plan</Link>
-              <Link to={userRoutes.nutritionDiary} className="font-medium text-neo-primary-dark hover:underline">Registrar comida</Link>
+      {/* HU-38: sin el adicional de Nutrición el backend devuelve nutrition = null y no se muestra la tarjeta. */}
+      {nutrition && (
+        <AppCard title="Alimentación">
+          {nutrition.planName ? (
+            <div className="flex flex-col gap-2 text-sm">
+              <p className="flex items-center gap-2 font-medium"><Utensils className="size-4 text-neo-muted" aria-hidden="true" /> {nutrition.planName}</p>
+              <p className="text-neo-muted">
+                {nutrition.plannedMealsToday > 0
+                  ? `Hoy: ${nutrition.loggedToday} de ${nutrition.plannedMealsToday} comidas registradas.`
+                  : `Hoy no tienes comidas en tu plan. Registradas: ${nutrition.loggedToday}.`}
+              </p>
+              <div className="flex gap-4">
+                <Link to={userRoutes.nutritionPlan} className="font-medium text-neo-primary-dark hover:underline">Ver mi plan</Link>
+                <Link to={userRoutes.nutritionDiary} className="font-medium text-neo-primary-dark hover:underline">Registrar comida</Link>
+              </div>
             </div>
-          </div>
-        ) : (
-          <EmptyState title="Aún no tienes un plan de alimentación" description="Tu Coach te lo asignará pronto. Mientras tanto puedes llevar tu diario." action={<Link to={userRoutes.nutritionDiary} className="text-sm font-medium text-neo-primary-dark hover:underline">Ir al diario</Link>} />
-        )}
-      </AppCard>
+          ) : (
+            <EmptyState title="Aún no tienes un plan de alimentación" description="Tu Coach te lo asignará pronto. Mientras tanto puedes llevar tu diario." action={<Link to={userRoutes.nutritionDiary} className="text-sm font-medium text-neo-primary-dark hover:underline">Ir al diario</Link>} />
+          )}
+        </AppCard>
+      )}
 
       <ContentNews />
 

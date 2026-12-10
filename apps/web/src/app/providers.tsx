@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '@/services/apiClient';
 import { SessionProvider } from '@/features/auth/SessionProvider';
+import { refreshSessionIfNutritionLocked } from '@/features/nutrition/nutritionAccess';
 
-const queryClient = new QueryClient({
+const queryClient: QueryClient = new QueryClient({
+  // HU-38: un 403 NUTRITION_NOT_ENABLED de cualquier consulta o acción refresca la sesión en caché (una vez).
+  queryCache: new QueryCache({ onError: (error) => refreshSessionIfNutritionLocked(queryClient, error) }),
+  mutationCache: new MutationCache({ onError: (error) => refreshSessionIfNutritionLocked(queryClient, error) }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

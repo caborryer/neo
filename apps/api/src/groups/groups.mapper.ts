@@ -6,7 +6,7 @@ export const groupDetailInclude = {
   _count: { select: { members: true } },
   members: {
     orderBy: [{ user: { firstName: 'asc' } }, { user: { lastName: 'asc' } }, { userId: 'asc' }],
-    select: { user: { select: { id: true, firstName: true, lastName: true, email: true, status: true } } },
+    select: { user: { select: { id: true, firstName: true, lastName: true, email: true, status: true, nutritionEnabled: true } } },
   },
 } satisfies Prisma.UserGroupInclude;
 
@@ -34,6 +34,7 @@ export function toGroupDetailDto(g: GroupDetailRow): GroupDetailDto {
     lastName: user.lastName,
     email: user.email,
     status: user.status as UserStatus,
+    nutritionEnabled: user.nutritionEnabled,
   }));
   return { ...toGroupSummaryDto(g), members };
 }

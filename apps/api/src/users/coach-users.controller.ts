@@ -1,11 +1,13 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import {
   createUserSchema,
   listUsersQuerySchema,
+  setNutritionAccessSchema,
   updateUserSchema,
   type CreateUserInput,
   type ListUsersQuery,
+  type SetNutritionAccessInput,
   type UpdateUserInput,
 } from '@neo/validation';
 import { CurrentUser, Roles } from '../common/decorators';
@@ -31,6 +33,15 @@ export class CoachUsersController {
   @Get()
   list(@Query(new ZodValidationPipe(listUsersQuerySchema)) query: ListUsersQuery) {
     return this.users.list(query);
+  }
+
+  /** HU-38: activa o quita Nutrición (adicional) a varias usuarias o grupos. Ruta estática, declarada antes de `:id`. */
+  @Put('nutrition-access')
+  setNutritionAccess(
+    @CurrentUser() coach: AuthenticatedUser,
+    @Body(new ZodValidationPipe(setNutritionAccessSchema)) body: SetNutritionAccessInput,
+  ) {
+    return this.users.setNutritionAccess(coach.id, body);
   }
 
   @Get(':id')

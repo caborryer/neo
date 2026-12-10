@@ -23,7 +23,7 @@ function setup(over: Record<string, any> = {}) {
   const audit: any = { record: jest.fn() };
   return { service: new StatisticsService(prisma, settings, audit), prisma, audit };
 }
-const user = (id: string, over: object = {}) => ({ id, firstName: id, lastName: 'X', timezone: TZ, weeklyGoal: 3, activatedAt: new Date('2026-01-01'), createdAt: new Date('2026-01-01'), ...over });
+const user = (id: string, over: object = {}) => ({ id, firstName: id, lastName: 'X', timezone: TZ, weeklyGoal: 3, activatedAt: new Date('2026-01-01'), createdAt: new Date('2026-01-01'), nutritionEnabled: true, ...over });
 
 describe('StatisticsService.coachDashboard (HU-14)', () => {
   it('sin usuarias devuelve ceros y sin porcentaje (no 0 %)', async () => {
@@ -89,6 +89,21 @@ describe('StatisticsService.coachDashboard (HU-14)', () => {
     expect(res.atRisk[0]!.reasons.map((r) => r.code)).toEqual(expect.arrayContaining(['INACTIVITY', 'CONSECUTIVE_MISSED']));
   });
 
+  it('HU-38: NO_FOOD_LOGS no marca a quien no tiene Nutrición y «sin plan» solo cuenta a quienes la tienen', async () => {
+    const { service, prisma } = setup();
+    prisma.user.findMany.mockResolvedValue([user('on'), user('off', { nutritionEnabled: false })]);
+    // Ambas tienen un plan vigente desde hace 20 días y nunca registraron comidas.
+    const plans = [{ userId: 'on', startDate: d(20) }, { userId: 'off', startDate: d(20) }];
+    prisma.nutritionPlanAssignment.findMany.mockImplementation(async (args: any) => plans.filter((p) => args.where.userId.in.includes(p.userId)));
+    const res = await service.coachDashboard(coach, 30);
+    const flagged = res.atRisk.filter((r) => r.reasons.some((x) => x.code === 'NO_FOOD_LOGS')).map((r) => r.userId);
+    expect(flagged).toEqual(['on']);
+    // Los conteos «con plan / sin plan» se calculan solo sobre usuarias con Nutrición.
+    const planQuery = prisma.nutritionPlanAssignment.findMany.mock.calls.find((c: any) => !c[0].select.startDate)[0];
+    expect(planQuery.where.userId).toEqual({ in: ['on'] });
+    expect(res.nutrition.usersWithoutPlan).toBe(0);
+  });
+
   it('limita la lista a 10 pero informa el total', async () => {
     const { service, prisma } = setup();
     const many = Array.from({ length: 12 }, (_, i) => user(`u${i}`));
@@ -132,6 +147,19 @@ describe('StatisticsService.userStatistics (HU-08, HU-26)', () => {
   });
 });
 
+describe('StatisticsService.userStatistics · HU-38', () => {
+  it('no reporta NO_FOOD_LOGS en la vista 360 de una usuaria sin Nutrición', async () => {
+    const { service, prisma } = setup();
+    prisma.workoutAssignment.findMany.mockResolvedValue([]);
+    prisma.nutritionPlanAssignment.findFirst.mockResolvedValue({ startDate: d(20), endDate: null, version: { plan: { name: 'Plan' } } });
+    prisma.user.findFirst.mockResolvedValue(user('u1', { nutritionEnabled: false }));
+    expect((await service.userStatistics('u1', 7)).risk.map((r) => r.code)).not.toContain('NO_FOOD_LOGS');
+    prisma.user.findFirst.mockResolvedValue(user('u1'));
+    prisma.nutritionPlanAssignment.findMany.mockResolvedValue([{ userId: 'u1', startDate: d(20) }]);
+    expect((await service.userStatistics('u1', 7)).risk.map((r) => r.code)).toContain('NO_FOOD_LOGS');
+  });
+});
+
 describe('StatisticsService.createFollowUp (HU-27)', () => {
   it('registra la acción de la Coach y audita sin guardar el texto en el log', async () => {
     const { service, prisma, audit } = setup();
@@ -152,7 +180,7 @@ describe('StatisticsService.createFollowUp (HU-27)', () => {
 });
 
 describe('StatisticsService.userDashboard (HU-16)', () => {
-  const me: any = { id: 'u1', firstName: 'Ana', timezone: TZ, role: 'USER' };
+  const me: any = { id: 'u1', firstName: 'Ana', timezone: TZ, role: 'USER', nutritionEnabled: true };
 
   it('consulta solo datos de la propia usuaria', async () => {
     const { service, prisma } = setup();
@@ -180,6 +208,17 @@ describe('StatisticsService.userDashboard (HU-16)', () => {
       nutrition: { planName: 'Plan A', plannedMealsToday: 4, loggedToday: 2 },
       unreadNotifications: 5,
     });
+  });
+
+  it('HU-38: sin Nutrición activada devuelve nutrition null y no consulta tablas de nutrición', async () => {
+    const { service, prisma } = setup();
+    prisma.user.findUnique.mockResolvedValue({ weeklyGoal: 4 });
+    prisma.notification.count.mockResolvedValue(2);
+    const res = await service.userDashboard({ ...me, nutritionEnabled: false });
+    expect(res.nutrition).toBeNull();
+    expect(res).toMatchObject({ firstName: 'Ana', weekly: { goal: 4 }, unreadNotifications: 2 });
+    expect(prisma.nutritionPlanAssignment.findFirst).not.toHaveBeenCalled();
+    expect(prisma.mealLog.count).not.toHaveBeenCalled();
   });
 
   it('sin plan ni entrenamientos devuelve valores vacíos y la meta por defecto', async () => {

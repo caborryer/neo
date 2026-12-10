@@ -1,9 +1,10 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { NavLink } from 'react-router-dom';
-import { BottomNavigation, navItemActive, userNavItems } from '@/components/layout/BottomNavigation';
+import { BottomNavigation, navItemActive, visibleUserNavItems } from '@/components/layout/BottomNavigation';
 import { userRoutes } from '@/app/routes';
 import { cn } from '@/utils/cn';
+import { useSession } from '@/features/auth/SessionProvider';
 import { LogoutButton } from '@/features/auth/LogoutButton';
 import { MessagesLink } from '@/features/messages/MessagesLink';
 import { useSyncPushSubscription } from '@/features/notifications/useSyncPushSubscription';
@@ -14,13 +15,15 @@ import { ConsentBanner } from '@/features/profile/ConsentBanner';
 export function UserLayout() {
   useSyncPushSubscription();
   const { pathname } = useLocation();
+  const { user } = useSession();
+  const navItems = visibleUserNavItems(user);
   return (
     <div className="min-h-dvh bg-neo-background pb-20 md:pb-0">
       <header className="sticky top-0 z-10 border-b border-neo-border bg-neo-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 md:px-8">
           <BrandLogo className="h-9" />
           <nav aria-label="Navegación de escritorio" className="hidden items-center gap-1 md:flex">
-            {userNavItems
+            {navItems
               .filter((i) => !i.disabled)
               .map(({ to, label, alsoActiveFor }) => (
                 <NavLink
@@ -45,7 +48,7 @@ export function UserLayout() {
       <main className="mx-auto max-w-5xl px-4 py-4 md:px-8 md:py-6">
         <Outlet />
       </main>
-      <BottomNavigation />
+      <BottomNavigation items={navItems} />
     </div>
   );
 }

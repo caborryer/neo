@@ -26,7 +26,7 @@ import {
   type UpdateMealLogInput,
   type UpdateNutritionPlanInput,
 } from '@neo/validation';
-import { CurrentUser, Roles } from '../common/decorators';
+import { CurrentUser, RequiresNutrition, Roles } from '../common/decorators';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
 import { MealLogsService } from './meal-logs.service';
@@ -128,6 +128,7 @@ export class NutritionPlansController {
 
 /** HU-21: la usuaria consulta su plan (solo lectura). */
 @Roles(UserRole.USER)
+@RequiresNutrition()
 @Controller('nutrition/my-plan')
 export class MyPlanController {
   constructor(private readonly myPlan: MyPlanService) {}
@@ -145,6 +146,7 @@ export class MyPlanController {
 
 /** HU-22: diario alimenticio de la usuaria. */
 @Roles(UserRole.USER)
+@RequiresNutrition()
 @Controller('meal-logs')
 export class MealLogsController {
   constructor(private readonly logs: MealLogsService) {}

@@ -9,6 +9,8 @@ export class ApiError extends Error {
     public readonly statusCode: number,
     message: string,
     public readonly details: ApiErrorDetail[] = [],
+    /** Código de máquina opcional del backend (p. ej. NUTRITION_NOT_ENABLED). */
+    public readonly code?: string,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -80,7 +82,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (!res.ok) {
     const err = (await res.json().catch(() => null)) as ApiErrorBody | null;
-    throw new ApiError(res.status, err?.message ?? 'Error de red', err?.details ?? []);
+    throw new ApiError(res.status, err?.message ?? 'Error de red', err?.details ?? [], err?.code);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;

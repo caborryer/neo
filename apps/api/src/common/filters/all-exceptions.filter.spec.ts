@@ -29,6 +29,12 @@ describe('AllExceptionsFilter', () => {
     expect(json.mock.calls[0][0]).toMatchObject({ statusCode: 403, error: 'Forbidden' });
   });
 
+  it('conserva el código de máquina cuando la excepción lo trae (HU-38)', () => {
+    const { status, json } = run(new ForbiddenException({ message: 'Tu Coach aún no ha activado Nutrición para tu cuenta.', code: 'NUTRITION_NOT_ENABLED' }));
+    expect(status).toHaveBeenCalledWith(403);
+    expect(json).toHaveBeenCalledWith({ statusCode: 403, message: 'Tu Coach aún no ha activado Nutrición para tu cuenta.', error: 'Forbidden', code: 'NUTRITION_NOT_ENABLED' });
+  });
+
   it('oculta el detalle de errores desconocidos', () => {
     const { status, json } = run(new Error('secreto interno'));
     expect(status).toHaveBeenCalledWith(500);

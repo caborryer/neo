@@ -13,3 +13,10 @@ export const Roles = (...roles: UserRole[]) => SetMetadata(ROLES_KEY, roles);
 export const CurrentUser = createParamDecorator((_data: unknown, ctx: ExecutionContext): AuthenticatedUser => {
   return ctx.switchToHttp().getRequest<{ user: AuthenticatedUser }>().user;
 });
+
+export const REQUIRES_NUTRITION_KEY = 'requiresNutrition';
+/**
+ * HU-38: la ruta pertenece al módulo de Nutrición (adicional). Una usuaria sin Nutrición activada recibe
+ * 403 NUTRITION_NOT_ENABLED; la Coach no se ve afectada. Lo aplica `NutritionAccessGuard`.
+ */
+export const RequiresNutrition = () => SetMetadata(REQUIRES_NUTRITION_KEY, true);

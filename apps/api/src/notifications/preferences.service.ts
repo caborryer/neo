@@ -4,7 +4,7 @@ import type { NotificationPreferencesDto, NotificationTestResultDto, PushPublicK
 import { MAX_PUSH_SUBSCRIPTIONS_PER_USER, type RemovePushSubscriptionInput, type SavePushSubscriptionInput, type UpdateNotificationPreferencesInput } from '@neo/validation';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
 import { PrismaService } from '../database/prisma.service';
-import { optionsFor } from './catalog';
+import { NUTRITION_NOTIFICATION_TYPES, optionsFor } from './catalog';
 import { PushService } from './push.service';
 
 const DEFAULT_REMINDER_TIME = '07:00';
@@ -63,8 +63,13 @@ export class PreferencesService {
     const emailEnabled = input.emailEnabled ?? current?.emailEnabled ?? false;
     const anyChannel = pushEnabled || emailEnabled;
     const consentAt = anyChannel ? (current?.consentAt ?? new Date()) : null;
-    const allowed = new Set<NotificationType>(optionsFor(user.role).map((o) => o.type));
-    const disabledTypes = input.disabledTypes ? (input.disabledTypes as NotificationType[]).filter((t) => allowed.has(t)) : undefined;
+    const allowed = new Set<NotificationType>(optionsFor(user.role, user.nutritionEnabled).map((o) => o.type));
+    let disabledTypes = input.disabledTypes ? (input.disabledTypes as NotificationType[]).filter((t) => allowed.has(t)) : undefined;
+    if (disabledTypes && user.role === 'USER' && !user.nutritionEnabled) {
+      // HU-38: sin Nutrición esas opciones están ocultas; lo que ya tenía guardado se conserva tal cual.
+      const kept = (current?.disabledTypes ?? []).filter((t) => NUTRITION_NOTIFICATION_TYPES.includes(t));
+      disabledTypes = [...disabledTypes, ...kept];
+    }
 
     const saved = await this.prisma.notificationPreference.upsert({
       where: { userId: user.id },
@@ -94,14 +99,16 @@ export class PreferencesService {
   }
 
   private toDto(user: AuthenticatedUser, pref: { pushEnabled: boolean; emailEnabled: boolean; disabledTypes: NotificationType[]; reminderTime: string; consentAt: Date | null } | null, hasPush: boolean): NotificationPreferencesDto {
+    const options = optionsFor(user.role, user.nutritionEnabled);
+    const visible = new Set<NotificationType>(options.map((o) => o.type));
     return {
       pushEnabled: pref?.pushEnabled ?? false,
       emailEnabled: pref?.emailEnabled ?? false,
-      disabledTypes: (pref?.disabledTypes ?? []) as NotificationPreferencesDto['disabledTypes'],
+      disabledTypes: (pref?.disabledTypes ?? []).filter((t) => visible.has(t)) as NotificationPreferencesDto['disabledTypes'],
       reminderTime: pref?.reminderTime ?? DEFAULT_REMINDER_TIME,
       consentAt: pref?.consentAt ? pref.consentAt.toISOString() : null,
       hasPushSubscription: hasPush,
-      availableTypes: optionsFor(user.role) as NotificationPreferencesDto['availableTypes'],
+      availableTypes: options as NotificationPreferencesDto['availableTypes'],
     };
   }
 }

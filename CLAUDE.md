@@ -9,7 +9,7 @@ Neo (antes HerFit) es una plataforma web de entrenamiento, nutrición y acompañ
 - La especificación manda. Si algo no está ahí, **no lo inventes**: pregunta antes de implementarlo.
 - Si el código y la especificación se contradicen, gana la especificación; avisa de la contradicción.
 - Antes de cada tarea, lee las secciones relevantes de la especificación y cita su número en tu respuesta (por ejemplo "§7.7, §4.3").
-- El backlog con historias de usuario está en `docs/BACKLOG.md` (HU-01 a HU-37). Trabaja una historia a la vez y nómbrala en los commits (`feat(HU-05): ...`).
+- El backlog con historias de usuario está en `docs/BACKLOG.md` (HU-01 a HU-38). Trabaja una historia a la vez y nómbrala en los commits (`feat(HU-05): ...`).
 - No construyas funcionalidades fuera del MVP (Retos, Estadísticas avanzadas, Mensajería, Web Push, Contenido, PWA) salvo que se pida explícitamente.
 
 ## Stack (no cambiar ni añadir alternativas sin permiso)
@@ -66,6 +66,7 @@ Monorepo `neo/` con `apps/web`, `apps/api` (+ `prisma/`), `packages/shared-types
 - Nutrición: planes de 7 días (lunes a domingo) con vigencia.
 - Comunicación: solo comentarios contextuales; sin mensajería privada.
 - Retos diarios (HU-36): programas de N días (1 a 60) independientes de los retos por fechas. El «día 1» es la fecha local en que la usuaria empieza; cada día calendario habilita uno más (`currentDay`, siempre calculado en el backend con su zona horaria), puede ponerse al día con días anteriores y no puede adelantarse. Cada intento es una `DailyChallengeEnrollment` nueva (una sola EN CURSO por usuaria y reto, índice único parcial). Al completar los N días la participación pasa a COMPLETED y se notifica una sola vez. Con participaciones no se puede cambiar la cantidad de días ni borrar el reto (solo despublicar).
+- Nutrición como adicional (HU-38): `User.nutritionEnabled` (por defecto `false`; las usuarias existentes lo pierden al migrar). La Coach lo activa o quita desde la ficha, al invitar, por grupo o con selección múltiple (`PUT /coach/users/nutrition-access`, auditado como `NUTRITION_ENABLED`/`NUTRITION_DISABLED`). Quitarlo **nunca borra datos**: planes, asignaciones, registros y horarios se conservan y reaparecen al reactivarlo. El backend lo aplica con `@RequiresNutrition()` + `NutritionAccessGuard` (403 `NUTRITION_NOT_ENABLED` para la usuaria; la Coach no se ve afectada), el dashboard devuelve `nutrition: null`, la asignación de planes omite a quien no lo tiene, no se envían avisos de Nutrición, se ocultan sus opciones de aviso y el contenido de categoría Nutrición, y el riesgo `NO_FOOD_LOGS` no la marca. La web oculta «Nutrición» del menú y muestra una pantalla de bloqueo.
 - En caso de cambiar alguna, actualiza este archivo y `docs/BACKLOG.md` en el mismo commit.
 
 ## Cómo trabajar

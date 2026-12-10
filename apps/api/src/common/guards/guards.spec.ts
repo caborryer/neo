@@ -4,7 +4,8 @@ import { JwtService } from '@nestjs/jwt';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { CsrfGuard } from './csrf.guard';
 import { RolesGuard } from './roles.guard';
-import { IS_PUBLIC_KEY, ROLES_KEY } from '../decorators';
+import { IS_PUBLIC_KEY, REQUIRES_NUTRITION_KEY, ROLES_KEY } from '../decorators';
+import { NutritionAccessGuard } from './nutrition-access.guard';
 
 const ctx = (req: any, meta: Record<string, unknown> = {}): ExecutionContext =>
   ({
@@ -39,11 +40,40 @@ describe('RolesGuard', () => {
   });
 });
 
+describe('NutritionAccessGuard (HU-38)', () => {
+  const guard = (meta: Record<string, unknown>) => new NutritionAccessGuard(reflectorWith(meta));
+  const marked = { [REQUIRES_NUTRITION_KEY]: true };
+
+  it('rutas sin @RequiresNutrition o públicas pasan siempre', () => {
+    expect(guard({}).canActivate(ctx({ user: { role: 'USER', nutritionEnabled: false } }))).toBe(true);
+    expect(guard({ ...marked, [IS_PUBLIC_KEY]: true }).canActivate(ctx({}))).toBe(true);
+  });
+  it('usuaria con Nutrición activada pasa', () => {
+    expect(guard(marked).canActivate(ctx({ user: { role: 'USER', nutritionEnabled: true } }))).toBe(true);
+  });
+  it('la Coach pasa aunque su bandera sea false', () => {
+    expect(guard(marked).canActivate(ctx({ user: { role: 'COACH', nutritionEnabled: false } }))).toBe(true);
+  });
+  it('usuaria sin Nutrición → 403 con mensaje en español y código NUTRITION_NOT_ENABLED', () => {
+    let error: any;
+    try {
+      guard(marked).canActivate(ctx({ user: { role: 'USER', nutritionEnabled: false } }));
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect(error.getResponse()).toEqual({ message: 'Tu Coach aún no ha activado Nutrición para tu cuenta.', code: 'NUTRITION_NOT_ENABLED' });
+  });
+  it('sin usuario en la solicitud → 403 (cierra por defecto)', () => {
+    expect(() => guard(marked).canActivate(ctx({}))).toThrow(ForbiddenException);
+  });
+});
+
 describe('JwtAuthGuard', () => {
   const secret = 'a'.repeat(32);
   const jwt = new JwtService({});
   const config: any = { getOrThrow: () => secret };
-  const user = (over: object = {}) => ({ id: 'u1', email: 'a@b.co', firstName: 'A', lastName: 'B', role: 'USER', status: 'ACTIVE', timezone: 'America/Bogota', avatarAssetId: null, accessExpiresAt: null, ...over });
+  const user = (over: object = {}) => ({ id: 'u1', email: 'a@b.co', firstName: 'A', lastName: 'B', role: 'USER', status: 'ACTIVE', timezone: 'America/Bogota', avatarAssetId: null, accessExpiresAt: null, nutritionEnabled: true, ...over });
   const build = (found: object | null) => {
     const prisma: any = { user: { findUnique: jest.fn().mockResolvedValue(found) } };
     return new JwtAuthGuard(reflectorWith({}), jwt, config, prisma);
@@ -68,6 +98,7 @@ describe('JwtAuthGuard', () => {
     await expect(build(user()).canActivate(ctx(req))).resolves.toBe(true);
     expect(req.user).toMatchObject({ id: 'u1', role: 'USER' });
     expect(req.user.passwordHash).toBeUndefined();
+    expect(req.user.nutritionEnabled).toBe(true);
   });
   it('una suspensión se aplica aunque el token siga vigente → 403', async () => {
     await expect(build(user({ status: 'SUSPENDED' })).canActivate(ctx(await cookie()))).rejects.toBeInstanceOf(ForbiddenException);

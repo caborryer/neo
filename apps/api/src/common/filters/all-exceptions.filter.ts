@@ -36,13 +36,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const payload = exception.getResponse();
     let message = exception.message;
     let details: ApiErrorDetail[] | undefined;
+    let code: string | undefined;
 
     if (typeof payload === 'object' && payload !== null) {
-      const p = payload as { message?: unknown; details?: ApiErrorDetail[] };
+      const p = payload as { message?: unknown; details?: ApiErrorDetail[]; code?: unknown };
+      if (typeof p.code === 'string') code = p.code;
       if (Array.isArray(p.details)) details = p.details;
       if (typeof p.message === 'string') message = p.message;
     }
     const error = ERROR_NAMES[statusCode] ?? HttpStatus[statusCode] ?? 'Error';
-    return details ? { statusCode, message, error, details } : { statusCode, message, error };
+    return { statusCode, message, error, ...(code ? { code } : {}), ...(details ? { details } : {}) };
   }
 }

@@ -259,7 +259,7 @@ export class NutritionPlansService {
     if (!version.plan.isActive) throw new BadRequestException('El plan está archivado');
 
     const userIds = [...new Set(input.userIds)];
-    const users = await this.prisma.user.findMany({ where: { id: { in: userIds }, role: UserRole.USER }, select: { id: true, status: true, timezone: true } });
+    const users = await this.prisma.user.findMany({ where: { id: { in: userIds }, role: UserRole.USER }, select: { id: true, status: true, timezone: true, nutritionEnabled: true } });
     const byId = new Map(users.map((u) => [u.id, u]));
 
     const skipped: SkippedUser[] = [];
@@ -268,6 +268,7 @@ export class NutritionPlansService {
       const user = byId.get(userId);
       if (!user) skipped.push({ userId, reason: 'Usuaria no encontrada' });
       else if (user.status !== UserStatus.ACTIVE) skipped.push({ userId, reason: 'La usuaria no tiene el acceso activo' });
+      else if (!user.nutritionEnabled) skipped.push({ userId, reason: 'No tiene Nutrición activada' });
       else if (input.startDate < todayIn(user.timezone)) skipped.push({ userId, reason: 'La fecha de inicio ya pasó en su zona horaria' });
       else eligible.push(userId);
     }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CalendarPlus, Pencil, Trash2, UsersRound } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, Pencil, Trash2, Utensils, UsersRound } from 'lucide-react';
 import type { GroupDetailDto } from '@neo/shared-types';
 import { AppButton } from '@/components/ui/AppButton';
 import { AppCard } from '@/components/ui/AppCard';
@@ -11,6 +11,8 @@ import { Modal } from '@/components/ui/Modal';
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { AssignModal } from '@/features/calendar/AssignModal';
 import { StatusBadge } from '@/features/users/userStatus';
+import { NutritionBadge } from '@/features/users/NutritionBadge';
+import { usersApi } from '@/features/users/usersApi';
 import { ApiError } from '@/services/apiClient';
 import { coachRoutes } from '@/app/routes';
 import { todayKey } from '@/utils/calendar';
@@ -51,6 +53,38 @@ function MembersModal({ group, onClose }: { group: GroupDetailDto; onClose: () =
   );
 }
 
+/** HU-38: confirma y aplica Nutrición (adicional) a todas las integrantes actuales del grupo. */
+function NutritionGroupModal({ group, enabled, onClose, onDone }: { group: GroupDetailDto; enabled: boolean; onClose: () => void; onDone: (text: string) => void }) {
+  const queryClient = useQueryClient();
+  const apply = useMutation({
+    mutationFn: () => usersApi.setNutritionAccess({ enabled, groupIds: [group.id] }),
+    onSuccess: async (r) => {
+      await queryClient.invalidateQueries({ queryKey: ['group', group.id] });
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      await queryClient.invalidateQueries({ queryKey: ['user'] });
+      onDone(`Nutrición ${enabled ? 'activada' : 'quitada'} para ${r.updated} ${r.updated === 1 ? 'usuaria' : 'usuarias'}.`);
+      onClose();
+    },
+  });
+  return (
+    <Modal open title={enabled ? 'Activar nutrición para el grupo' : 'Quitar nutrición al grupo'} onClose={onClose}>
+      <p className="text-sm">
+        {enabled
+          ? <>Se activará Nutrición para las {group.memberCount} integrantes de <strong>{group.name}</strong>.</>
+          : <>Se quitará Nutrición a las {group.memberCount} integrantes de <strong>{group.name}</strong>. Sus planes y registros se conservan.</>}
+      </p>
+      <p className="mt-2 text-xs text-neo-muted">Solo afecta a las integrantes de hoy; las que se sumen después no la heredan.</p>
+      {apply.isError && <p role="alert" className="mt-2 text-sm text-red-700">{errorMessage(apply.error, 'No pudimos actualizar Nutrición. Intenta de nuevo.')}</p>}
+      <div className="mt-4 flex justify-end gap-2">
+        <AppButton variant="secondary" onClick={onClose}>Cancelar</AppButton>
+        <AppButton variant={enabled ? 'primary' : 'danger'} loading={apply.isPending} onClick={() => apply.mutate()}>
+          {enabled ? 'Activar nutrición' : 'Quitar nutrición'}
+        </AppButton>
+      </div>
+    </Modal>
+  );
+}
+
 /** HU-34: detalle del grupo con sus integrantes y las acciones de asignar, editar y eliminar. */
 export function GroupDetailPage() {
   const { id } = useParams();
@@ -59,6 +93,8 @@ export function GroupDetailPage() {
   const [assignOpen, setAssignOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [nutritionAction, setNutritionAction] = useState<boolean | null>(null);
+  const [nutritionMsg, setNutritionMsg] = useState<string | null>(null);
   const { data, isPending, error, refetch } = useQuery({ queryKey: ['group', id], queryFn: () => groupsApi.get(id!), enabled: !!id });
 
   const remove = useMutation({
@@ -100,6 +136,19 @@ export function GroupDetailPage() {
             </div>
           </div>
 
+          <AppCard title="Nutrición (adicional)">
+            <p className="mb-3 text-sm text-neo-muted">Activa o quita el módulo de Nutrición a todas las integrantes del grupo. Sus planes y registros se conservan.</p>
+            <div className="flex flex-wrap gap-2">
+              <AppButton variant="secondary" disabled={data.memberCount === 0} onClick={() => { setNutritionMsg(null); setNutritionAction(true); }}>
+                <Utensils className="size-4" aria-hidden="true" /> Activar nutrición para el grupo
+              </AppButton>
+              <AppButton variant="secondary" disabled={data.memberCount === 0} onClick={() => { setNutritionMsg(null); setNutritionAction(false); }}>
+                Quitar nutrición al grupo
+              </AppButton>
+            </div>
+            {nutritionMsg && <p role="status" className="mt-3 text-sm text-neo-green">{nutritionMsg}</p>}
+          </AppCard>
+
           <AppCard>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-lg">Integrantes ({data.memberCount})</h2>
@@ -119,7 +168,10 @@ export function GroupDetailPage() {
                       <Link to={coachRoutes.user(m.id)} className="font-medium hover:underline">{m.firstName} {m.lastName}</Link>
                       <p className="truncate text-xs text-neo-muted">{m.email}</p>
                     </div>
-                    <StatusBadge status={m.status} />
+                    <div className="flex flex-wrap gap-1">
+                      <StatusBadge status={m.status} />
+                      {m.nutritionEnabled && <NutritionBadge enabled />}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -127,6 +179,7 @@ export function GroupDetailPage() {
           </AppCard>
 
           {assignOpen && <AssignModal defaultDate={todayKey()} defaultGroupId={data.id} onClose={() => setAssignOpen(false)} />}
+          {nutritionAction !== null && <NutritionGroupModal group={data} enabled={nutritionAction} onClose={() => setNutritionAction(null)} onDone={setNutritionMsg} />}
           {membersOpen && <MembersModal group={data} onClose={() => setMembersOpen(false)} />}
           <Modal open={deleteOpen} title="Eliminar grupo" onClose={() => setDeleteOpen(false)}>
             <p className="text-sm">

@@ -1,12 +1,13 @@
 import { BadRequestException, Body, Controller, Get, Param, Put } from '@nestjs/common';
 import { UserRole } from '@prisma/client';
 import { foodScheduleParamSchema, upsertFoodScheduleSchema, type UpsertFoodScheduleInput } from '@neo/validation';
-import { CurrentUser, Roles } from '../common/decorators';
+import { CurrentUser, RequiresNutrition, Roles } from '../common/decorators';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import type { AuthenticatedUser } from '../common/types/authenticated-user';
 import { DEFAULT_FOOD_TIMES, FoodSchedulesService } from './food-schedules.service';
 
 @Roles(UserRole.USER)
+@RequiresNutrition()
 @Controller('food-schedules')
 export class FoodSchedulesController {
   constructor(private readonly schedules: FoodSchedulesService) {}

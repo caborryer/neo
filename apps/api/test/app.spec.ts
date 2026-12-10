@@ -12,11 +12,17 @@ import { createValidationPipe } from '../src/common/pipes/validation.pipe';
 /** Prueba de integración ligera: prefijo, contrato de respuesta y de error, sin base de datos real. */
 describe('API (contrato general)', () => {
   let app: INestApplication;
-  const prismaMock = { $queryRaw: jest.fn().mockResolvedValue([1]), user: { findUnique: jest.fn() } };
+  const prismaMock: any = {
+    $queryRaw: jest.fn().mockResolvedValue([1]),
+    $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => fn(prismaMock)),
+    user: { findUnique: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
+    userGroup: { findMany: jest.fn() },
+    auditLog: { create: jest.fn() },
+  };
   const asUser = async (role: 'COACH' | 'USER', over: object = {}) => {
     prismaMock.user.findUnique.mockResolvedValue({
       id: 'u1', email: 'a@b.co', firstName: 'A', lastName: 'B', role, status: 'ACTIVE',
-      timezone: 'America/Bogota', avatarAssetId: null, accessExpiresAt: null, privacyConsentAt: new Date(), ...over,
+      timezone: 'America/Bogota', avatarAssetId: null, accessExpiresAt: null, privacyConsentAt: new Date(), nutritionEnabled: true, ...over,
     });
     const jwt = await new JwtService({}).signAsync({ sub: 'u1' }, { secret: app.get(ConfigService).getOrThrow<string>('JWT_ACCESS_SECRET') });
     return `neo_at=${jwt}`;
@@ -134,6 +140,59 @@ describe('API (contrato general)', () => {
       const coach = await asUser('COACH');
       await request(app.getHttpServer()).get(`${base}/nutrition/my-plan`).set('Cookie', coach).expect(403);
       await request(app.getHttpServer()).post(`${base}/meal-logs`).set('Cookie', coach).set('X-Requested-With', 'neo-web').send({}).expect(403);
+    });
+
+    it('HU-38: una usuaria sin Nutrición activada recibe 403 NUTRITION_NOT_ENABLED en todo el módulo', async () => {
+      const member = await asUser('USER', { nutritionEnabled: false });
+      const attempts = [
+        request(app.getHttpServer()).get(`${base}/nutrition/my-plan`).set('Cookie', member),
+        request(app.getHttpServer()).get(`${base}/nutrition/my-plan/history`).set('Cookie', member),
+        request(app.getHttpServer()).get(`${base}/meal-logs?from=2026-11-01&to=2026-11-30`).set('Cookie', member),
+        request(app.getHttpServer()).post(`${base}/meal-logs`).set('Cookie', member).set('X-Requested-With', 'neo-web').send({}),
+        request(app.getHttpServer()).get(`${base}/food-schedules`).set('Cookie', member),
+        request(app.getHttpServer()).put(`${base}/food-schedules/LUNCH`).set('Cookie', member).set('X-Requested-With', 'neo-web').send({}),
+      ];
+      for (const res of await Promise.all(attempts)) {
+        expect(res.status).toBe(403);
+        expect(res.body).toMatchObject({ statusCode: 403, error: 'Forbidden', code: 'NUTRITION_NOT_ENABLED', message: 'Tu Coach aún no ha activado Nutrición para tu cuenta.' });
+      }
+    });
+
+    it('HU-38: el resto de la plataforma sigue disponible para una usuaria sin Nutrición', async () => {
+      const member = await asUser('USER', { nutritionEnabled: false });
+      const res = await request(app.getHttpServer()).get(`${base}/users/me`).set('Cookie', member).expect(200);
+      expect(res.body.data).toMatchObject({ id: 'u1', nutritionEnabled: false });
+      await request(app.getHttpServer()).get(`${base}/notifications/push/public-key`).set('Cookie', member).expect(200);
+    });
+
+    it('HU-38: una usuaria con Nutrición activada pasa el guard (llega a validar la entrada)', async () => {
+      const member = await asUser('USER', { nutritionEnabled: true });
+      await request(app.getHttpServer()).get(`${base}/meal-logs`).set('Cookie', member).expect(400); // falta el rango, no 403
+    });
+
+    it('HU-38: PUT /coach/users/nutrition-access es de la Coach y no la captura :id', async () => {
+      const send = (cookie: string, body: object) =>
+        request(app.getHttpServer()).put(`${base}/coach/users/nutrition-access`).set('Cookie', cookie).set('X-Requested-With', 'neo-web').send(body);
+      await send(await asUser('USER'), { enabled: true, userIds: ['11111111-1111-4111-8111-111111111111'] }).expect(403);
+
+      const coach = await asUser('COACH');
+      // Validación propia del endpoint (no el «uuid is expected» de :id): cuerpo vacío → 400 con details.
+      const empty = await send(coach, { enabled: true, userIds: [], groupIds: [] }).expect(400);
+      expect(empty.body.details.map((d: { field: string }) => d.field)).toContain('userIds');
+      const noFlag = await send(coach, { userIds: ['11111111-1111-4111-8111-111111111111'] }).expect(400);
+      expect(noFlag.body.details.map((d: { field: string }) => d.field)).toContain('enabled');
+
+      prismaMock.user.findMany.mockResolvedValue([{ id: '11111111-1111-4111-8111-111111111111' }]);
+      prismaMock.user.updateMany.mockResolvedValue({ count: 1 });
+      const ok = await send(coach, { enabled: true, userIds: ['11111111-1111-4111-8111-111111111111'] }).expect(200);
+      expect(ok.body).toEqual({ data: { updated: 1, userIds: ['11111111-1111-4111-8111-111111111111'] } });
+
+      // Un id desconocido → 404 (igual que el resto de endpoints de la Coach).
+      prismaMock.user.findMany.mockResolvedValue([]);
+      await send(coach, { enabled: false, userIds: ['22222222-2222-4222-8222-222222222222'] }).expect(404);
+
+      // PATCH/GET :id siguen siendo rutas distintas.
+      await request(app.getHttpServer()).get(`${base}/coach/users/nutrition-access`).set('Cookie', coach).expect(400);
     });
 
     it('nutrición: validaciones devuelven 400 con details por campo', async () => {

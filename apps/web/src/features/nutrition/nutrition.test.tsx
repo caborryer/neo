@@ -170,7 +170,7 @@ describe('detalle y versionado (HU-11, HU-12)', () => {
 
 describe('asignación de planes (HU-12)', () => {
   const published = planDetail({ hasDraft: false, publishedVersions: 1, versions: [summary({ publishedAt: '2026-11-11T00:00:00Z' })] });
-  const users = { data: [{ id: U_ID, firstName: 'Ana', lastName: 'Ruiz', email: 'a@b.co', status: 'ACTIVE', timezone: 'America/Bogota', weeklyGoal: 3, accessExpiresAt: null, activatedAt: null, createdAt: '' }], meta: { page: 1, limit: 100, total: 1, totalPages: 1 } };
+  const users = { data: [{ id: U_ID, firstName: 'Ana', lastName: 'Ruiz', email: 'a@b.co', status: 'ACTIVE', timezone: 'America/Bogota', weeklyGoal: 3, accessExpiresAt: null, activatedAt: null, nutritionEnabled: true, createdAt: '' }], meta: { page: 1, limit: 100, total: 1, totalPages: 1 } };
   const assignment = (over: object = {}) => ({ id: 'a1', userId: U_ID, userName: 'Ana Ruiz', planId: P_ID, planName: 'Plan base', versionId: V1, versionNumber: 1, startDate: today, endDate: null, status: 'ACTIVE', phase: 'CURRENT', createdAt: '', ...over });
 
   it('asigna a las usuarias elegidas con su vigencia y muestra a quién se omitió', async () => {
@@ -189,6 +189,20 @@ describe('asignación de planes (HU-12)', () => {
     expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ versionId: V1, userIds: [U_ID], startDate: today, endDate: addDaysKey(today, 30) });
     expect(await screen.findByText(/1 asignación creada/)).toBeInTheDocument();
     expect(screen.getByText(/Ana Ruiz: La usuaria no tiene el acceso activo/)).toBeInTheDocument();
+  });
+
+  it('HU-38: las usuarias sin Nutrición aparecen deshabilitadas con etiqueta y enlace a su ficha', async () => {
+    const off = { ...users.data[0]!, id: '99999999-9999-4999-8999-999999999999', firstName: 'Bea', lastName: 'Paz', nutritionEnabled: false };
+    mockApi(coach, (c) => {
+      if (c.path.endsWith('/assignments')) return json({ data: [] });
+      if (c.path === '/coach/users') return json({ ...users, data: [users.data[0], off] });
+      return json({ data: published });
+    });
+    renderRoute('/coach/nutrition-plans/:id/assignments', <PlanAssignmentsPage />, `/coach/nutrition-plans/${P_ID}/assignments`);
+    expect(await screen.findByLabelText('Ana Ruiz')).toBeEnabled();
+    expect(screen.getByLabelText('Bea Paz')).toBeDisabled();
+    expect(screen.getByText('Sin Nutrición')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Activar Nutrición para Bea Paz/ })).toHaveAttribute('href', `/coach/users/${off.id}`);
   });
 
   it('el botón se bloquea sin usuarias y sin versión publicada no hay formulario', async () => {

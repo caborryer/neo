@@ -44,8 +44,12 @@ const COACH_OPTIONS: NotificationTypeOption[] = [
   { type: NotificationType.MEAL_LOG_PENDING_REVIEW, label: 'Comidas por revisar', group: 'Seguimiento de usuarias' },
 ];
 
-/** Tipos que cada rol puede activar o apagar en sus preferencias. */
-export const optionsFor = (role: UserRole): NotificationTypeOption[] => (role === UserRole.COACH ? COACH_OPTIONS : USER_OPTIONS);
+/** HU-38: tipos del adicional de Nutrición; se ocultan a quien no lo tiene activado. */
+export const NUTRITION_NOTIFICATION_TYPES: readonly NotificationType[] = [NotificationType.NUTRITION_PLAN_ASSIGNED, NotificationType.MEAL_LOG_REVIEWED];
+
+/** Tipos que cada rol puede activar o apagar en sus preferencias (sin los de Nutrición si no la tiene activada). */
+export const optionsFor = (role: UserRole, nutritionEnabled = true): NotificationTypeOption[] =>
+  role === UserRole.COACH ? COACH_OPTIONS : nutritionEnabled ? USER_OPTIONS : USER_OPTIONS.filter((o) => !NUTRITION_NOTIFICATION_TYPES.includes(o.type));
 
 /** Etiqueta (en español) de cada tipo con plantilla, para la pantalla de la Coach. */
 export const TEMPLATE_LABELS: Partial<Record<NotificationType, string>> = Object.fromEntries(

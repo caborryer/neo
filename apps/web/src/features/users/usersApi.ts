@@ -12,6 +12,8 @@ export interface UserSummary {
   weeklyGoal: number;
   accessExpiresAt: string | null;
   activatedAt: string | null;
+  /** HU-38: Nutrición es un adicional que la Coach activa por usuaria. */
+  nutritionEnabled: boolean;
   createdAt: string;
 }
 
@@ -29,6 +31,7 @@ export interface ListUsersParams {
   limit: number;
   search?: string;
   status?: UserStatus;
+  nutrition?: 'enabled' | 'disabled';
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
 }
@@ -40,6 +43,11 @@ export interface ChangeAccessBody {
   accessExpiresAt?: string | null;
 }
 
+export interface NutritionAccessResult {
+  updated: number;
+  userIds: string[];
+}
+
 export const usersApi = {
   list: (params: ListUsersParams) => apiRequest<ApiList<UserSummary>>('/coach/users', { query: { ...params } }),
   get: (id: string) => apiRequest<ApiSuccess<UserSummary>>(`/coach/users/${id}`).then((r) => r.data),
@@ -47,6 +55,9 @@ export const usersApi = {
     apiRequest<ApiSuccess<UserSummary & { invitationSent: boolean }>>('/coach/users', { method: 'POST', body: input }).then((r) => r.data),
   update: (id: string, input: UpdateUserInput) =>
     apiRequest<ApiSuccess<UserSummary>>(`/coach/users/${id}`, { method: 'PATCH', body: input }).then((r) => r.data),
+  /** HU-38: activa o quita Nutrición a varias usuarias y/o a todas las integrantes de grupos. */
+  setNutritionAccess: (body: { enabled: boolean; userIds?: string[]; groupIds?: string[] }) =>
+    apiRequest<ApiSuccess<NutritionAccessResult>>('/coach/users/nutrition-access', { method: 'PUT', body }).then((r) => r.data),
   resendInvitation: (id: string) =>
     apiRequest<ApiSuccess<{ invitationSent: boolean }>>(`/coach/users/${id}/resend-invitation`, { method: 'POST' }).then((r) => r.data),
   changeAccess: (id: string, body: ChangeAccessBody) =>

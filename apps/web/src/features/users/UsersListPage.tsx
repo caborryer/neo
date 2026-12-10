@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Plus, Search, Users } from 'lucide-react';
 import { UserStatus } from '@neo/shared-types';
 import { AppButton } from '@/components/ui/AppButton';
@@ -11,26 +11,72 @@ import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { coachRoutes } from '@/app/routes';
 import { formatDate } from '@/utils/format';
+import { ApiError } from '@/services/apiClient';
+import { NutritionBadge } from './NutritionBadge';
 import { UsersTabs } from './UsersTabs';
 import { StatusBadge, STATUS_LABEL, isExpired } from './userStatus';
 import { usersApi } from './usersApi';
 
 const LIMIT = 10;
 
+type NutritionFilter = '' | 'enabled' | 'disabled';
+
+const usersLabel = (n: number) => `${n} ${n === 1 ? 'usuaria' : 'usuarias'}`;
+
+/** Casilla con estado indeterminado (algunas de la página seleccionadas). */
+function SelectAllCheckbox({ checked, indeterminate, onChange }: { checked: boolean; indeterminate: boolean; onChange: () => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return <input ref={ref} type="checkbox" className="size-4" aria-label="Seleccionar todas las usuarias de esta página" checked={checked} onChange={onChange} />;
+}
+
 export function UsersListPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<UserStatus | ''>('');
+  const [nutrition, setNutrition] = useState<NutritionFilter>('');
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const queryClient = useQueryClient();
   const debouncedSearch = useDebouncedValue(search.trim());
 
-  const params = { page, limit: LIMIT, search: debouncedSearch || undefined, status: status || undefined, sortBy: 'createdAt', sortOrder: 'desc' as const };
+  const params = { page, limit: LIMIT, search: debouncedSearch || undefined, status: status || undefined, nutrition: nutrition || undefined, sortBy: 'createdAt', sortOrder: 'desc' as const };
   const { data, isPending, isError, refetch, isFetching } = useQuery({
     queryKey: ['users', params],
     queryFn: () => usersApi.list(params),
     placeholderData: keepPreviousData,
   });
 
-  const filtered = !!debouncedSearch || !!status;
+  const filtered = !!debouncedSearch || !!status || !!nutrition;
+
+  // HU-38: acciones masivas sobre las usuarias marcadas (activar o quitar el adicional de Nutrición).
+  const bulk = useMutation({
+    mutationFn: (enabled: boolean) => usersApi.setNutritionAccess({ enabled, userIds: selected }),
+    onSuccess: async (result, enabled) => {
+      setFeedback({ ok: true, text: `Nutrición ${enabled ? 'activada' : 'quitada'} para ${usersLabel(result.updated)}.` });
+      setSelected([]);
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
+      await queryClient.invalidateQueries({ queryKey: ['user'] });
+    },
+    onError: (err) => setFeedback({ ok: false, text: err instanceof ApiError && err.statusCode < 500 ? err.message : 'No pudimos actualizar Nutrición. Intenta de nuevo.' }),
+  });
+  const runBulk = (enabled: boolean) => {
+    setFeedback(null);
+    bulk.mutate(enabled);
+  };
+
+  const pageIds = data?.data.map((u) => u.id) ?? [];
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
+  const someOnPage = pageIds.some((id) => selected.includes(id));
+  const toggleOne = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const togglePage = () => setSelected((s) => (allOnPage ? s.filter((id) => !pageIds.includes(id)) : [...new Set([...s, ...pageIds])]));
+  // Cambiar búsqueda o filtros descarta la selección: así nunca se actúa sobre filas que ya no se ven.
+  const resetView = () => {
+    setPage(1);
+    setSelected([]);
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -55,7 +101,7 @@ export function UsersListPage() {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                setPage(1);
+                resetView();
               }}
               className="min-h-11 w-full rounded-neo-input border border-neo-border bg-neo-surface pl-9 pr-3 text-sm"
             />
@@ -65,7 +111,7 @@ export function UsersListPage() {
             value={status}
             onChange={(e) => {
               setStatus(e.target.value as UserStatus | '');
-              setPage(1);
+              resetView();
             }}
             className="min-h-11 rounded-neo-input border border-neo-border bg-neo-surface px-3 text-sm"
           >
@@ -76,8 +122,42 @@ export function UsersListPage() {
               </option>
             ))}
           </select>
+          <select
+            aria-label="Filtrar por Nutrición"
+            value={nutrition}
+            onChange={(e) => {
+              setNutrition(e.target.value as NutritionFilter);
+              resetView();
+            }}
+            className="min-h-11 rounded-neo-input border border-neo-border bg-neo-surface px-3 text-sm"
+          >
+            <option value="">Todas (Nutrición)</option>
+            <option value="enabled">Con nutrición</option>
+            <option value="disabled">Sin nutrición</option>
+          </select>
         </div>
       </AppCard>
+
+      {feedback && (
+        <p role={feedback.ok ? 'status' : 'alert'} className={feedback.ok ? 'rounded-neo-input bg-neo-green-light px-3 py-2 text-sm text-neo-green' : 'rounded-neo-input bg-red-50 px-3 py-2 text-sm text-red-900'}>
+          {feedback.text}
+        </p>
+      )}
+
+      {selected.length > 0 && (
+        <div role="region" aria-label="Acciones para las usuarias seleccionadas" className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-neo-card border border-neo-primary bg-neo-surface p-3 shadow-neo-card">
+          <span className="mr-auto text-sm font-medium" aria-live="polite">{selected.length} {selected.length === 1 ? 'seleccionada' : 'seleccionadas'}</span>
+          <AppButton loading={bulk.isPending && bulk.variables === true} disabled={bulk.isPending} onClick={() => runBulk(true)}>
+            Activar nutrición
+          </AppButton>
+          <AppButton variant="secondary" className="border border-neo-border bg-neo-surface" loading={bulk.isPending && bulk.variables === false} disabled={bulk.isPending} onClick={() => runBulk(false)}>
+            Quitar nutrición
+          </AppButton>
+          <AppButton variant="ghost" disabled={bulk.isPending} onClick={() => setSelected([])}>
+            Limpiar selección
+          </AppButton>
+        </div>
+      )}
 
       {isPending ? (
         <AppCard>
@@ -108,8 +188,12 @@ export function UsersListPage() {
               <caption className="sr-only">Listado de usuarias</caption>
               <thead className="bg-neo-neutral text-xs uppercase text-neo-muted">
                 <tr>
+                  <th scope="col" className="w-10 px-4 py-3">
+                    <SelectAllCheckbox checked={allOnPage} indeterminate={someOnPage && !allOnPage} onChange={togglePage} />
+                  </th>
                   <th scope="col" className="px-4 py-3">Nombre</th>
                   <th scope="col" className="px-4 py-3">Estado</th>
+                  <th scope="col" className="px-4 py-3">Nutrición</th>
                   <th scope="col" className="px-4 py-3">Meta semanal</th>
                   <th scope="col" className="px-4 py-3">Entrenamientos</th>
                   <th scope="col" className="px-4 py-3">Acceso hasta</th>
@@ -120,10 +204,14 @@ export function UsersListPage() {
                 {data.data.map((u) => (
                   <tr key={u.id} className="border-t border-neo-border">
                     <td className="px-4 py-3">
+                      <input type="checkbox" className="size-4" aria-label={`Seleccionar a ${u.firstName} ${u.lastName}`} checked={selected.includes(u.id)} onChange={() => toggleOne(u.id)} />
+                    </td>
+                    <td className="px-4 py-3">
                       <div className="font-medium">{u.firstName} {u.lastName}</div>
                       <div className="text-xs text-neo-muted">{u.email}</div>
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={u.status} /></td>
+                    <td className="px-4 py-3"><NutritionBadge enabled={u.nutritionEnabled} /></td>
                     <td className="px-4 py-3">{u.weeklyGoal} / semana</td>
                     {/* Se completa cuando existan las sesiones de entrenamiento (Fases 2 y 4). */}
                     <td className="px-4 py-3 text-neo-muted">—</td>
@@ -143,16 +231,28 @@ export function UsersListPage() {
           </div>
 
           {/* Móvil: tarjetas */}
+          <div className="mb-2 flex items-center gap-2 text-sm md:hidden">
+            <label className="flex min-h-11 items-center gap-2">
+              <SelectAllCheckbox checked={allOnPage} indeterminate={someOnPage && !allOnPage} onChange={togglePage} />
+              Seleccionar esta página
+            </label>
+          </div>
           <ul className="flex flex-col gap-3 md:hidden">
             {data.data.map((u) => (
-              <li key={u.id}>
-                <Link to={coachRoutes.user(u.id)} className="block rounded-neo-card border border-neo-border bg-neo-surface p-4 shadow-neo-card">
+              <li key={u.id} className="flex items-stretch rounded-neo-card border border-neo-border bg-neo-surface shadow-neo-card">
+                <label className="flex min-w-11 items-center justify-center">
+                  <input type="checkbox" className="size-4" aria-label={`Seleccionar a ${u.firstName} ${u.lastName}`} checked={selected.includes(u.id)} onChange={() => toggleOne(u.id)} />
+                </label>
+                <Link to={coachRoutes.user(u.id)} className="block min-w-0 flex-1 py-4 pr-4">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-medium">{u.firstName} {u.lastName}</p>
-                      <p className="text-xs text-neo-muted">{u.email}</p>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">{u.firstName} {u.lastName}</p>
+                      <p className="truncate text-xs text-neo-muted">{u.email}</p>
                     </div>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1">
                     <StatusBadge status={u.status} />
+                    {u.nutritionEnabled && <NutritionBadge enabled />}
                   </div>
                   <p className="mt-2 text-xs text-neo-muted">
                     Meta: {u.weeklyGoal}/semana · Acceso hasta: {formatDate(u.accessExpiresAt)}

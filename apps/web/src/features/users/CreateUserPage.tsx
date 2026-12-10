@@ -21,6 +21,7 @@ interface FormValues {
   email: string;
   timezone: string;
   accessExpiresAt: string;
+  nutritionEnabled: boolean;
 }
 
 const toSchemaInput = (v: FormValues) => ({
@@ -38,7 +39,7 @@ export function CreateUserPage() {
     setError,
     formState: { errors },
   } = useForm<FormValues>({
-    defaultValues: { firstName: '', lastName: '', email: '', timezone: 'America/Bogota', accessExpiresAt: '' },
+    defaultValues: { firstName: '', lastName: '', email: '', timezone: 'America/Bogota', accessExpiresAt: '', nutritionEnabled: false },
     resolver: zodFormResolver<FormValues>(createUserSchema, toSchemaInput),
   });
 
@@ -50,6 +51,7 @@ export function CreateUserPage() {
         email: v.email.trim().toLowerCase(),
         timezone: v.timezone,
         accessExpiresAt: v.accessExpiresAt ? endOfDateInput(v.accessExpiresAt).toISOString() : undefined,
+        nutritionEnabled: v.nutritionEnabled,
       }),
     onSuccess: (user) => {
       void queryClient.invalidateQueries({ queryKey: ['users'] });
@@ -96,6 +98,13 @@ export function CreateUserPage() {
             error={errors.accessExpiresAt?.message}
             {...register('accessExpiresAt')}
           />
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" className="mt-0.5 size-5 shrink-0" {...register('nutritionEnabled')} />
+            <span>
+              <span className="font-medium">Activar Nutrición (adicional)</span>
+              <span className="block text-xs text-neo-muted">Si no la activas, la usuaria no verá el módulo. Podrás cambiarlo cuando quieras.</span>
+            </span>
+          </label>
           <p className="text-sm text-neo-muted">
             La usuaria quedará <strong>Pendiente</strong> y recibirá por correo un enlace (válido 24 horas) para crear su contraseña.
           </p>

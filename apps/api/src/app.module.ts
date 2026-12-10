@@ -26,6 +26,7 @@ import { DailyChallengesModule } from './daily-challenges/daily-challenges.modul
 import { FoodSchedulesModule } from './food-schedules/food-schedules.module';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { CsrfGuard } from './common/guards/csrf.guard';
+import { NutritionAccessGuard } from './common/guards/nutrition-access.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformResponseInterceptor } from './common/interceptors/transform-response.interceptor';
@@ -67,11 +68,12 @@ import { TransformResponseInterceptor } from './common/interceptors/transform-re
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_INTERCEPTOR, useClass: TransformResponseInterceptor },
-    // Orden de ejecución: límite de tasa → CSRF → sesión (JWT + estado en BD) → rol.
+    // Orden de ejecución: límite de tasa → CSRF → sesión (JWT + estado en BD) → rol → adicional de Nutrición (HU-38).
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    { provide: APP_GUARD, useClass: NutritionAccessGuard },
   ],
 })
 export class AppModule {}

@@ -1,10 +1,11 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { UsersService } from './users.service';
 
 function setup() {
   const tx: any = {
-    user: { create: jest.fn().mockResolvedValue({ id: 'u1', email: 'ana@mail.com', firstName: 'Ana' }) },
+    user: { create: jest.fn().mockResolvedValue({ id: 'u1', email: 'ana@mail.com', firstName: 'Ana' }), findMany: jest.fn().mockResolvedValue([]), updateMany: jest.fn() },
+    userGroup: { findMany: jest.fn().mockResolvedValue([]) },
     userAccessEvent: { create: jest.fn() },
   };
   const prisma: any = {
@@ -30,6 +31,14 @@ describe('UsersService.create (HU-05)', () => {
     expect(tokens.issue).toHaveBeenCalledWith('u1', 'INVITATION', tx);
     expect(mail.sendInvitation).toHaveBeenCalledWith('ana@mail.com', 'Ana', 'inv-token');
     expect(res.invitationSent).toBe(true);
+  });
+
+  it('HU-38: Nutrición queda apagada por defecto y se activa si la Coach lo pide', async () => {
+    const { service, tx } = setup();
+    await service.create('coach1', input);
+    expect(tx.user.create.mock.calls[0][0].data.nutritionEnabled).toBe(false);
+    await service.create('coach1', { ...input, nutritionEnabled: true });
+    expect(tx.user.create.mock.calls[1][0].data.nutritionEnabled).toBe(true);
   });
 
   it('correo duplicado → 409 sin crear nada', async () => {
@@ -64,6 +73,16 @@ describe('UsersService.list', () => {
     expect(args.where.OR).toHaveLength(3);
     expect(args.skip).toBe(10);
     expect(res.meta).toEqual({ page: 2, limit: 10, total: 25, totalPages: 3 });
+  });
+
+  it('HU-38: filtra por Nutrición activada o no', async () => {
+    const { service, prisma } = setup();
+    await service.list({ page: 1, limit: 10, nutrition: 'enabled', sortOrder: 'desc' });
+    expect(prisma.user.findMany.mock.calls[0][0].where).toMatchObject({ role: 'USER', nutritionEnabled: true });
+    await service.list({ page: 1, limit: 10, nutrition: 'disabled', sortOrder: 'desc' });
+    expect(prisma.user.findMany.mock.calls[1][0].where).toMatchObject({ nutritionEnabled: false });
+    await service.list({ page: 1, limit: 10, sortOrder: 'desc' });
+    expect(prisma.user.findMany.mock.calls[2][0].where).not.toHaveProperty('nutritionEnabled');
   });
 
   it('ordena solo por columnas permitidas', async () => {
@@ -129,5 +148,69 @@ describe('UsersService.acceptPrivacy (HU-28)', () => {
     const { service, tx } = consentSetup({ id: 'u1', privacyConsentAt: first });
     expect((await service.acceptPrivacy('u1')).privacyConsentAt).toBe(first);
     expect(tx.user.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('UsersService.setNutritionAccess (HU-38)', () => {
+  const U1 = '11111111-1111-4111-8111-111111111111';
+  const U2 = '22222222-2222-4222-8222-222222222222';
+  const U3 = '33333333-3333-4333-8333-333333333333';
+  const G1 = '44444444-4444-4444-8444-444444444444';
+
+  it('por ids: actualiza en una transacción, audita y devuelve los ids', async () => {
+    const { service, tx, audit, prisma } = setup();
+    tx.user.findMany.mockResolvedValue([{ id: U1 }, { id: U2 }]);
+    tx.user.updateMany.mockResolvedValue({ count: 2 });
+    const res = await service.setNutritionAccess('c1', { enabled: true, userIds: [U1, U2, U1] });
+    expect(res).toEqual({ updated: 2, userIds: [U1, U2] });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(tx.user.findMany.mock.calls[0][0].where).toEqual({ id: { in: [U1, U2] }, role: 'USER' });
+    expect(tx.user.updateMany).toHaveBeenCalledWith({ where: { id: { in: [U1, U2] }, role: 'USER' }, data: { nutritionEnabled: true } });
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ actorId: 'c1', action: 'NUTRITION_ENABLED', resource: 'User', resourceId: null }), tx);
+  });
+
+  it('quitar Nutrición solo cambia la bandera (nunca borra datos) y audita NUTRITION_DISABLED con el id', async () => {
+    const { service, tx, audit } = setup();
+    tx.user.findMany.mockResolvedValue([{ id: U1 }]);
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    await service.setNutritionAccess('c1', { enabled: false, userIds: [U1] });
+    expect(tx.user.updateMany.mock.calls[0][0].data).toEqual({ nutritionEnabled: false });
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'NUTRITION_DISABLED', resourceId: U1 }), tx);
+    expect(Object.keys(tx)).not.toEqual(expect.arrayContaining(['nutritionPlanAssignment', 'mealLog', 'foodSchedule']));
+  });
+
+  it('por grupos: expande a las integrantes y las une con los ids sueltos sin repetir', async () => {
+    const { service, tx } = setup();
+    tx.userGroup.findMany.mockResolvedValue([{ id: G1, members: [{ userId: U2 }, { userId: U3 }] }]);
+    tx.user.findMany.mockResolvedValue([{ id: U1 }, { id: U2 }, { id: U3 }]);
+    tx.user.updateMany.mockResolvedValue({ count: 3 });
+    const res = await service.setNutritionAccess('c1', { enabled: true, userIds: [U1, U2], groupIds: [G1] });
+    expect(res.updated).toBe(3);
+    expect(tx.user.findMany.mock.calls[0][0].where.id.in.sort()).toEqual([U1, U2, U3]);
+  });
+
+  it('solo grupos: funciona sin userIds', async () => {
+    const { service, tx } = setup();
+    tx.userGroup.findMany.mockResolvedValue([{ id: G1, members: [{ userId: U3 }] }]);
+    tx.user.findMany.mockResolvedValue([{ id: U3 }]);
+    tx.user.updateMany.mockResolvedValue({ count: 1 });
+    await expect(service.setNutritionAccess('c1', { enabled: false, groupIds: [G1] })).resolves.toEqual({ updated: 1, userIds: [U3] });
+  });
+
+  it('un id desconocido o que no es usuaria → 404 y no actualiza nada', async () => {
+    const { service, tx, audit } = setup();
+    tx.user.findMany.mockResolvedValue([{ id: U1 }]); // U2 no existe (o es Coach)
+    await expect(service.setNutritionAccess('c1', { enabled: true, userIds: [U1, U2] })).rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
+    expect(audit.record).not.toHaveBeenCalled();
+  });
+
+  it('un grupo desconocido → 404; grupos sin integrantes → 400', async () => {
+    const { service, tx } = setup();
+    tx.userGroup.findMany.mockResolvedValue([]);
+    await expect(service.setNutritionAccess('c1', { enabled: true, groupIds: [G1] })).rejects.toBeInstanceOf(NotFoundException);
+    tx.userGroup.findMany.mockResolvedValue([{ id: G1, members: [] }]);
+    await expect(service.setNutritionAccess('c1', { enabled: true, groupIds: [G1] })).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.user.updateMany).not.toHaveBeenCalled();
   });
 });

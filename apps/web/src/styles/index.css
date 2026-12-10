@@ -47,6 +47,10 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
   }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-neo-primary);
+  }
   h1 { font-size: var(--text-neo-h1); font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
   h2 { font-size: var(--text-neo-h2); font-weight: 600; }
   h3 { font-size: var(--text-neo-h3); font-weight: 600; }

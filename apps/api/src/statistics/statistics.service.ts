@@ -91,9 +91,11 @@ export class StatisticsService {
 
     const users = await this.prisma.user.findMany({
       where: { role: UserRole.USER, status: UserStatus.ACTIVE },
-      select: { id: true, firstName: true, lastName: true, timezone: true, weeklyGoal: true, activatedAt: true, createdAt: true },
+      select: { id: true, firstName: true, lastName: true, timezone: true, weeklyGoal: true, activatedAt: true, createdAt: true, nutritionEnabled: true },
     });
     const ids = users.map((u) => u.id);
+    // HU-38: «con plan / sin plan» solo cuenta a quienes tienen Nutrición activada.
+    const nutritionIds = users.filter((u) => u.nutritionEnabled).map((u) => u.id);
 
     const [assignments, upcomingWeek, pendingReview, submitted, activePlans] = await Promise.all([
       this.prisma.workoutAssignment.findMany({
@@ -108,7 +110,7 @@ export class StatisticsService {
         where: { userId: { in: ids }, status: { not: MealLogStatus.DRAFT }, consumedAt: { gte: zonedTimeToUtc(rangeStart, '00:00', coach.timezone) } },
       }),
       this.prisma.nutritionPlanAssignment.findMany({
-        where: { userId: { in: ids }, status: 'ACTIVE', startDate: { lte: parseDateOnly(today) }, OR: [{ endDate: null }, { endDate: { gte: parseDateOnly(today) } }] },
+        where: { userId: { in: nutritionIds }, status: 'ACTIVE', startDate: { lte: parseDateOnly(today) }, OR: [{ endDate: null }, { endDate: { gte: parseDateOnly(today) } }] },
         select: { userId: true },
       }),
     ]);
@@ -128,7 +130,7 @@ export class StatisticsService {
       workouts: computeAdherence(facts, today),
       upcomingWeek,
       chart: this.chart(facts, today, rangeDays),
-      nutrition: { pendingReview, submitted, usersWithPlan: withPlan, usersWithoutPlan: users.length - withPlan },
+      nutrition: { pendingReview, submitted, usersWithPlan: withPlan, usersWithoutPlan: nutritionIds.length - withPlan },
       atRisk: atRiskAll.slice(0, AT_RISK_LIMIT),
       atRiskTotal: atRiskAll.length,
     };
@@ -148,7 +150,7 @@ export class StatisticsService {
 
   /** Evalúa el riesgo de varias usuarias con pocas consultas (no una por usuaria). */
   private async atRiskUsers(
-    users: { id: string; firstName: string; lastName: string; timezone: string; activatedAt: Date | null; createdAt: Date }[],
+    users: { id: string; firstName: string; lastName: string; timezone: string; activatedAt: Date | null; createdAt: Date; nutritionEnabled: boolean }[],
     cfg: RiskSettingsInput,
   ): Promise<AtRiskUserDto[]> {
     if (users.length === 0) return [];
@@ -175,7 +177,8 @@ export class StatisticsService {
           today: todayIn(u.timezone),
           activeSince: formatDateOnly(u.activatedAt ?? u.createdAt),
           assignments: assignments.filter((a) => a.userId === u.id).map(fact),
-          activePlanStart: this.planStart(plans, u.id),
+          // HU-38: sin Nutrición activada no hay plan que seguir, así que nunca se alerta NO_FOOD_LOGS.
+          activePlanStart: u.nutritionEnabled ? this.planStart(plans, u.id) : null,
           lastMealLogDate: this.lastLogDate(lastLogs, u.id, u.timezone),
         },
         cfg,
@@ -202,7 +205,7 @@ export class StatisticsService {
   async userStatistics(userId: string, rangeDays: number): Promise<UserStatisticsDto> {
     const user = await this.prisma.user.findFirst({
       where: { id: userId, role: UserRole.USER },
-      select: { id: true, firstName: true, lastName: true, timezone: true, weeklyGoal: true, status: true, activatedAt: true, createdAt: true },
+      select: { id: true, firstName: true, lastName: true, timezone: true, weeklyGoal: true, status: true, activatedAt: true, createdAt: true, nutritionEnabled: true },
     });
     if (!user) throw new NotFoundException('Usuaria no encontrada');
     const today = todayIn(user.timezone);
@@ -284,6 +287,8 @@ export class StatisticsService {
     const dayStart = zonedTimeToUtc(today, '00:00', user.timezone);
     const dayEnd = zonedTimeToUtc(addDays(today, 1), '00:00', user.timezone);
 
+    // HU-38: sin Nutrición activada no se consultan las tablas de nutrición y el bloque va en null.
+    const withNutrition = user.nutritionEnabled;
     const [me, done, next, plan, loggedToday, unread] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: user.id }, select: { weeklyGoal: true } }),
       this.prisma.workoutAssignment.findMany({
@@ -295,12 +300,14 @@ export class StatisticsService {
         orderBy: [{ scheduledDate: 'asc' }, { scheduledTime: { sort: 'asc', nulls: 'last' } }],
         include: assignmentInclude,
       }),
-      this.prisma.nutritionPlanAssignment.findFirst({
-        where: { userId: user.id, status: 'ACTIVE', startDate: { lte: parseDateOnly(today) }, OR: [{ endDate: null }, { endDate: { gte: parseDateOnly(today) } }] },
-        orderBy: { startDate: 'desc' },
-        include: { version: { select: { plan: { select: { name: true } }, days: { select: { dayName: true, _count: { select: { meals: true } } } } } } },
-      }),
-      this.prisma.mealLog.count({ where: { userId: user.id, consumedAt: { gte: dayStart, lt: dayEnd } } }),
+      withNutrition
+        ? this.prisma.nutritionPlanAssignment.findFirst({
+            where: { userId: user.id, status: 'ACTIVE', startDate: { lte: parseDateOnly(today) }, OR: [{ endDate: null }, { endDate: { gte: parseDateOnly(today) } }] },
+            orderBy: { startDate: 'desc' },
+            include: { version: { select: { plan: { select: { name: true } }, days: { select: { dayName: true, _count: { select: { meals: true } } } } } } },
+          })
+        : Promise.resolve(null),
+      withNutrition ? this.prisma.mealLog.count({ where: { userId: user.id, consumedAt: { gte: dayStart, lt: dayEnd } } }) : Promise.resolve(0),
       this.prisma.notification.count({ where: { userId: user.id, readAt: null } }),
     ]);
 
@@ -311,7 +318,7 @@ export class StatisticsService {
       weekly: { completed: done.filter((d) => d.status === WorkoutAssignmentStatus.COMPLETED).length, goal: me?.weeklyGoal ?? 3 },
       next: next ? toAssignmentDto(next) : null,
       todayDone: done.some((d) => formatDateOnly(d.scheduledDate) === today),
-      nutrition: { planName: plan?.version.plan.name ?? null, plannedMealsToday: planned, loggedToday },
+      nutrition: withNutrition ? { planName: plan?.version.plan.name ?? null, plannedMealsToday: planned, loggedToday } : null,
       unreadNotifications: unread,
     };
   }

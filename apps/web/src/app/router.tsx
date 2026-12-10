@@ -58,6 +58,7 @@ import { NotificationSettingsPage } from '@/features/notifications/admin/Notific
 import { DeliveryHistoryPage } from '@/features/notifications/admin/DeliveryHistoryPage';
 import { ProfilePage } from '@/features/profile/ProfilePage';
 import { SchedulesPage } from '@/features/nutrition/SchedulesPage';
+import { NutritionGate } from '@/features/nutrition/NutritionGate';
 
 const page = (title: string, spec: string) => <PlaceholderPage title={title} spec={spec} />;
 const rel = (path: string, base: string) => path.slice(base.length + 1);
@@ -69,11 +70,17 @@ const userChildren: RouteObject[] = [
   { path: rel(userRoutes.workouts, '/app'), element: <UserWorkoutsPage /> },
   { path: rel(userRoutes.workout(), '/app'), element: <WorkoutDetailPage /> },
   { path: rel(userRoutes.workoutFeedback(), '/app'), element: <FeedbackPage /> },
-  { path: rel(userRoutes.nutrition, '/app'), element: <Navigate to={userRoutes.nutritionPlan} replace /> },
-  { path: rel(userRoutes.nutritionPlan, '/app'), element: <MyPlanPage /> },
-  { path: rel(userRoutes.nutritionDiary, '/app'), element: <DiaryPage /> },
-  { path: rel(userRoutes.nutritionSchedules, '/app'), element: <SchedulesPage /> },
-  { path: rel(userRoutes.nutritionReminders, '/app'), element: <Navigate to={userRoutes.nutritionSchedules} replace /> },
+  // HU-38: Nutrición es un adicional; sin él, estas rutas muestran la pantalla de bloqueo.
+  {
+    element: <NutritionGate />,
+    children: [
+      { path: rel(userRoutes.nutrition, '/app'), element: <Navigate to={userRoutes.nutritionPlan} replace /> },
+      { path: rel(userRoutes.nutritionPlan, '/app'), element: <MyPlanPage /> },
+      { path: rel(userRoutes.nutritionDiary, '/app'), element: <DiaryPage /> },
+      { path: rel(userRoutes.nutritionSchedules, '/app'), element: <SchedulesPage /> },
+      { path: rel(userRoutes.nutritionReminders, '/app'), element: <Navigate to={userRoutes.nutritionSchedules} replace /> },
+    ],
+  },
   { path: rel(userRoutes.messages, '/app'), element: <UserMessagesPage /> },
   { path: rel(userRoutes.challenges, '/app'), element: <UserChallengesPage /> },
   { path: rel(userRoutes.challenge(), '/app'), element: <UserChallengeDetailPage /> },

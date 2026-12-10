@@ -18,6 +18,8 @@ export interface GroupMemberDto {
   lastName: string;
   email: string;
   status: UserStatus;
+  /** HU-38: tiene el adicional de Nutrición. */
+  nutritionEnabled: boolean;
 }
 
 export interface GroupDetailDto extends GroupSummaryDto {

@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { GroupsService } from './groups.service';
 
 const NOW = new Date('2026-12-07T10:00:00Z');
-const member = (id: string, firstName: string) => ({ user: { id, firstName, lastName: 'Ruiz', email: `${id}@neo.test`, status: 'ACTIVE' } });
+const member = (id: string, firstName: string) => ({ user: { id, firstName, lastName: 'Ruiz', email: `${id}@neo.test`, status: 'ACTIVE', nutritionEnabled: id === 'u1' } });
 const row = (over: object = {}) => ({
   id: 'g1', name: 'Mañanas', objective: 'Correr 5K', description: null, createdById: 'c1', createdAt: NOW, updatedAt: NOW,
   _count: { members: 2 }, members: [member('u1', 'Ana'), member('u2', 'Bea')], ...over,
@@ -98,7 +98,7 @@ describe('GroupsService (HU-34)', () => {
       const { service, prisma } = setup();
       prisma.userGroup.findUnique.mockResolvedValue(row());
       const dto = await service.get('g1');
-      expect(dto.members[0]).toEqual({ id: 'u1', firstName: 'Ana', lastName: 'Ruiz', email: 'u1@neo.test', status: 'ACTIVE' });
+      expect(dto.members[0]).toEqual({ id: 'u1', firstName: 'Ana', lastName: 'Ruiz', email: 'u1@neo.test', status: 'ACTIVE', nutritionEnabled: true });
       prisma.userGroup.findUnique.mockResolvedValue(null);
       await expect(service.get('x')).rejects.toThrow(new NotFoundException('Grupo no encontrado'));
     });

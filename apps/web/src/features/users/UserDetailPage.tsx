@@ -89,6 +89,52 @@ function ProfileCard({ user }: { user: UserSummary }) {
   );
 }
 
+/** HU-38: la Coach activa o quita el adicional de Nutrición. Quitarlo nunca borra planes ni registros. */
+function NutritionCard({ user }: { user: UserSummary }) {
+  const queryClient = useQueryClient();
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const toggle = useMutation({
+    mutationFn: (enabled: boolean) => usersApi.setNutritionAccess({ enabled, userIds: [user.id] }),
+    onSuccess: async (_result, enabled) => {
+      setMessage({ ok: true, text: enabled ? 'Nutrición activada.' : 'Nutrición desactivada. Sus planes y registros se conservan.' });
+      await queryClient.invalidateQueries({ queryKey: ['user', user.id] });
+      await queryClient.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: (err) => setMessage({ ok: false, text: err instanceof ApiError && err.statusCode < 500 ? err.message : 'No pudimos cambiar Nutrición. Intenta de nuevo.' }),
+  });
+
+  return (
+    <AppCard title="Nutrición (adicional)">
+      <p id={`nutrition-help-${user.id}`} className="text-sm text-neo-muted">
+        Cuando está desactivada, la usuaria no ve el módulo de Nutrición. Sus planes y registros se conservan.
+      </p>
+      <div className="mt-3 flex items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={user.nutritionEnabled}
+          aria-label="Nutrición (adicional)"
+          aria-describedby={`nutrition-help-${user.id}`}
+          disabled={toggle.isPending}
+          onClick={() => {
+            setMessage(null);
+            toggle.mutate(!user.nutritionEnabled);
+          }}
+          className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${user.nutritionEnabled ? 'border-neo-primary bg-neo-primary' : 'border-neo-muted bg-neo-neutral'}`}
+        >
+          <span aria-hidden="true" className={`inline-block size-4 rounded-full shadow transition-transform ${user.nutritionEnabled ? 'translate-x-6 bg-white' : 'translate-x-1 bg-neo-muted'}`} />
+        </button>
+        <span className="text-sm font-medium">{user.nutritionEnabled ? 'Activada' : 'Desactivada'}</span>
+      </div>
+      {message && (
+        <p role={message.ok ? 'status' : 'alert'} className={message.ok ? 'mt-2 text-sm text-neo-green' : 'mt-2 text-sm text-red-700'}>
+          {message.text}
+        </p>
+      )}
+    </AppCard>
+  );
+}
+
 function AccessCard({ user }: { user: UserSummary }) {
   const [target, setTarget] = useState<ChangeAccessTarget | null>(null);
   const [inviteMsg, setInviteMsg] = useState<string | null>(null);
@@ -214,8 +260,9 @@ export function UserDetailPage() {
                 : 'Usuaria creada, pero no pudimos enviar el correo. Usa “Reenviar invitación”.'}
             </p>
           )}
-          <UserOverview key={`overview-${user.id}`} userId={user.id} userName={`${user.firstName} ${user.lastName}`} timezone={user.timezone} />
+          <UserOverview key={`overview-${user.id}`} userId={user.id} userName={`${user.firstName} ${user.lastName}`} timezone={user.timezone} nutritionEnabled={user.nutritionEnabled} />
           <ProfileCard key={user.id} user={user} />
+          <NutritionCard user={user} />
           <AccessCard user={user} />
           <AccessHistory userId={user.id} />
         </>

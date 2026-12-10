@@ -21,7 +21,7 @@ import { RANGE_OPTIONS, RISK_LABEL, pct } from './labels';
 import { statsApi } from './statsApi';
 
 /** HU-08 · HU-26 · HU-27: vista 360 de una usuaria para la Coach (adherencia, riesgo, seguimientos, entrenamientos y plan). */
-export function UserOverview({ userId, userName, timezone }: { userId: string; userName: string; timezone: string }) {
+export function UserOverview({ userId, userName, timezone, nutritionEnabled = true }: { userId: string; userName: string; timezone: string; nutritionEnabled?: boolean }) {
   const [range, setRange] = useState('30');
   const [following, setFollowing] = useState(false);
   const stats = useQuery({ queryKey: ['user-stats', userId, range], queryFn: () => statsApi.userStatistics(userId, Number(range)) });
@@ -127,6 +127,9 @@ export function UserOverview({ userId, userName, timezone }: { userId: string; u
       </AppCard>
 
       <AppCard title="Planes nutricionales">
+        {!nutritionEnabled && (
+          <p className="mb-3 text-sm text-neo-muted">Nutrición está desactivada para esta usuaria: no ve sus planes ni su diario.</p>
+        )}
         {plans.isPending ? (
           <SkeletonLoader lines={3} />
         ) : plans.error ? (

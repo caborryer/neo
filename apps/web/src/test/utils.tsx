@@ -10,7 +10,7 @@ export const json = (body: unknown, status = 200) =>
 
 export const coach: AuthUser = {
   id: 'c1', firstName: 'Cata', lastName: 'Coach', email: 'coach@neo.co', role: 'COACH' as AuthUser['role'],
-  status: 'ACTIVE' as AuthUser['status'], timezone: 'America/Bogota', avatarUrl: null, accessExpiresAt: null, privacyConsentAt: '2026-01-01T00:00:00.000Z',
+  status: 'ACTIVE' as AuthUser['status'], timezone: 'America/Bogota', avatarUrl: null, accessExpiresAt: null, privacyConsentAt: '2026-01-01T00:00:00.000Z', nutritionEnabled: true,
 };
 export const member: AuthUser = { ...coach, id: 'u1', role: 'USER' as AuthUser['role'], email: 'ana@neo.co' };
 

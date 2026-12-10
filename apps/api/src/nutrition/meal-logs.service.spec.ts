@@ -11,7 +11,7 @@ const row = (over: object = {}) => ({
 });
 
 function setup() {
-  const tx: any = { mealLog: { updateMany: jest.fn(), findUnique: jest.fn(), findUniqueOrThrow: jest.fn() } };
+  const tx: any = { mealLog: { updateMany: jest.fn(), findUnique: jest.fn(), findUniqueOrThrow: jest.fn() }, user: { findUnique: jest.fn().mockResolvedValue({ nutritionEnabled: true }) } };
   const prisma: any = {
     $transaction: jest.fn(async (arg: any) => (typeof arg === 'function' ? arg(tx) : Promise.all(arg))),
     mealLog: {
@@ -212,6 +212,17 @@ describe('MealLogsService · notificaciones (HU-25)', () => {
     tx.mealLog.findUniqueOrThrow.mockResolvedValue(row({ status: 'NEEDS_CHANGES', coachComment: 'Falta la porción' }));
     await service.review(coach, 'l1', { status: 'NEEDS_CHANGES', comment: 'Falta la porción' } as any);
     expect(notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1', type: 'MEAL_LOG_REVIEWED', message: 'Falta la porción' }), tx);
+  });
+
+  it('HU-38: la Coach puede revisar a quien ya no tiene Nutrición, pero no se le avisa', async () => {
+    const { service, tx, notifications, audit } = setup();
+    tx.user.findUnique.mockResolvedValue({ nutritionEnabled: false });
+    tx.mealLog.updateMany.mockResolvedValue({ count: 1 });
+    tx.mealLog.findUniqueOrThrow.mockResolvedValue(row({ status: 'REVIEWED' }));
+    const dto = await service.review(coach, 'l1', { status: 'REVIEWED' } as any);
+    expect(dto.status).toBe('REVIEWED');
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'MEAL_LOG_REVIEWED' }), tx);
+    expect(notifications.notify).not.toHaveBeenCalled();
   });
 
   it('una revisión rechazada no notifica', async () => {
