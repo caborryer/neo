@@ -38,7 +38,7 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative w-full max-w-md rounded-t-neo-modal bg-neo-surface p-6 shadow-neo-card sm:rounded-neo-modal"
+        className="relative max-h-[90vh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-neo-modal bg-neo-surface p-6 shadow-neo-card supports-[height:100dvh]:max-h-[90dvh] sm:rounded-neo-modal"
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <h2 id={titleId} className="text-lg font-semibold">

@@ -18,7 +18,7 @@ export function UserLayout() {
   const { user } = useSession();
   const navItems = visibleUserNavItems(user);
   return (
-    <div className="min-h-dvh bg-neo-background pb-20 md:pb-0">
+    <div className="min-h-screen bg-neo-background pb-20 supports-[height:100dvh]:min-h-dvh md:pb-0">
       <header className="sticky top-0 z-10 border-b border-neo-border bg-neo-surface">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 md:px-8">
           <BrandLogo className="h-9" />
